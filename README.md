@@ -100,9 +100,12 @@ npm run db:seed             # demo accounts + catalog (see table above)
 npm run db:studio           # optional: browse the database in Prisma Studio
 ```
 
-**Production (e.g. Vercel)** — create any hosted PostgreSQL (Neon, Railway, self-hosted, …), set
-`DATABASE_URL` in the project environment variables, then run `npm run db:deploy` once (and
-`npm run db:seed` for the demo catalog). `postinstall` runs `prisma generate` automatically.
+**Production (e.g. Vercel)** — create any hosted PostgreSQL (Neon, Railway, self-hosted, …) and set
+`DATABASE_URL` in the project environment variables (use the **direct**, non-pooled connection
+string). Vercel builds run the `vercel-build` script (`prisma migrate deploy && prisma db seed &&
+next build`), so the schema is migrated automatically on every deploy and the demo catalog is
+seeded once (the seed no-ops afterwards). Remove `prisma db seed` from `vercel-build` once real
+data replaces the demo catalog. `postinstall` runs `prisma generate` automatically.
 Note: when `DATABASE_URL` uses a connection pooler (PgBouncer-style), append
 `?pgbouncer=true&connection_limit=1` for migrations/seed against that URL.
 
