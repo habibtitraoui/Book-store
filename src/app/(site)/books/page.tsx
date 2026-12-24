@@ -98,7 +98,7 @@ export default async function BooksPage({ searchParams }: Params) {
               </select>
             </div>
             <div>
-              <span className="field-label">السعر (د.أ)</span>
+              <span className="field-label">السعر (JOD)</span>
               <div className="flex items-center gap-2">
                 <input type="number" name="min" min="0" step="0.5" defaultValue={minPrice} placeholder="من" className="field-input !px-3" />
                 <span className="text-ink-muted">–</span>

@@ -3,7 +3,6 @@
 import { useActionState } from 'react';
 import { MapPin, Save, Trash2 } from 'lucide-react';
 import { deleteAddressAction, logoutAction, saveAddressAction, updateProfileAction } from '@/actions/auth';
-import { JORDAN_CITIES } from '@/lib/format';
 
 export function ProfileForm({ user }: { user: { name: string; email: string; phone: string } }) {
   const [state, action, pending] = useActionState(updateProfileAction, {});
@@ -57,11 +56,8 @@ export function AddressesSection({ addresses }: {
             <input id="a-phone" name="phone" required dir="ltr" className="field-input text-left" />
           </div>
           <div>
-            <label htmlFor="a-city" className="field-label">المحافظة</label>
-            <select id="a-city" name="city" required defaultValue="" className="field-input">
-              <option value="" disabled>اختر المحافظة</option>
-              {JORDAN_CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            <label htmlFor="a-city" className="field-label">الدولة / المدينة</label>
+            <input id="a-city" name="city" required className="field-input" placeholder="مثال: الجزائر، سطيف..." />
           </div>
           <div>
             <label htmlFor="a-area" className="field-label">المنطقة / الحي</label>

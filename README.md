@@ -51,7 +51,7 @@ Sample coupon codes: `AFOQ10` (10% off from 20 JOD), `READER5` (5 JOD off from 3
 
 **E-commerce**
 - Guest and authenticated carts with stock validation, coupon discounts, free-shipping progress.
-- Mobile-first checkout with Jordanian governorate selector, COD / bank transfer, saved addresses.
+- Mobile-first checkout with a free country/city delivery field (worldwide shipping), COD / bank transfer, saved addresses.
 - Atomic order creation: a Prisma interactive transaction simultaneously inserts the order with
   **historical title/author/price snapshots**, decrements stock, writes `inventory_movements`,
   increments coupon usage, and clears the cart.

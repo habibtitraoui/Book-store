@@ -88,7 +88,7 @@ export default async function HomePage() {
       <section className="border-b border-line bg-paper-card">
         <div className="container-site grid grid-cols-2 gap-4 py-5 sm:grid-cols-4">
           {[
-            { icon: Truck, title: 'توصيل لكل الأردن', desc: 'مجاني فوق ٣٥ د.أ' },
+            { icon: Truck, title: 'توصيل لجميع الدول', desc: 'مجاني فوق 35 JOD' },
             { icon: PackageCheck, title: 'الدفع عند الاستلام', desc: 'أو التحويل البنكي' },
             { icon: BookOpen, title: 'كتب مختارة بعناية', desc: 'طبعات موثوقة' },
             { icon: HeartHandshake, title: 'خدمة قرّاء مميزة', desc: 'استشارة عبر واتساب' },
@@ -150,7 +150,7 @@ export default async function HomePage() {
               <h2 className="mt-3 font-serif text-3xl font-bold sm:text-4xl">خصم ١٠٪ على طلبك الأول</h2>
               <p className="mt-2 max-w-xl text-sm text-white/85">
                 استخدم رمز <span className="rounded-md bg-white/20 px-2 py-0.5 font-bold tracking-wider" dir="ltr">AFOQ10</span>
-                عند إتمام الطلب على الكتب بقيمة ٢٠ د.أ فأكثر.
+                عند إتمام الطلب على الكتب بقيمة 20 JOD فأكثر.
               </p>
             </div>
             <Link href="/books" className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-bold text-amber-dark transition hover:bg-paper">
@@ -203,7 +203,7 @@ export default async function HomePage() {
             </p>
             <ul className="mt-6 space-y-3 text-sm text-ink">
               <li className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-amber" /> اختيار تحريري دقيق لكل عنوان</li>
-              <li className="flex items-center gap-2"><Truck className="h-4 w-4 text-amber" /> تغليف آمن وتوصيل إلى جميع المحافظات</li>
+              <li className="flex items-center gap-2"><Truck className="h-4 w-4 text-amber" /> تغليف آمن وتوصيل إلى جميع الدول</li>
               <li className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-amber" /> مقالات ومراجعات وقراءةٍ تُثري التجربة</li>
             </ul>
             <Link href="/about" className="btn-outline mt-8">اقرأ قصّتنا <ArrowLeft className="h-4 w-4" /></Link>

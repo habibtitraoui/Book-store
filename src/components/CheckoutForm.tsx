@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react';
 import { Banknote, CreditCard, ShieldCheck, Truck } from 'lucide-react';
 import { placeOrderAction } from '@/actions/checkout';
-import { JORDAN_CITIES, formatJOD, formatNumber } from '@/lib/format';
+import { formatJOD, formatNumber } from '@/lib/format';
 import type { SiteSettings } from '@/lib/settings';
 import type { CartLine, Totals } from '@/lib/types';
 
@@ -38,7 +38,7 @@ export function CheckoutForm({
                     if (!form) return;
                     (form.elements.namedItem('fullName') as HTMLInputElement).value = a.full_name;
                     (form.elements.namedItem('phone') as HTMLInputElement).value = a.phone;
-                    (form.elements.namedItem('city') as HTMLSelectElement).value = a.city;
+                    (form.elements.namedItem('city') as HTMLInputElement).value = a.city;
                     (form.elements.namedItem('area') as HTMLInputElement).value = a.area;
                     (form.elements.namedItem('address') as HTMLInputElement).value = a.details;
                     (form.elements.namedItem('notes') as HTMLTextAreaElement).value = a.notes;
@@ -74,11 +74,8 @@ export function CheckoutForm({
           <h2 className="font-serif text-2xl font-bold text-ink">عنوان التوصيل</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="city" className="field-label">المحافظة *</label>
-              <select id="city" name="city" required defaultValue="" className="field-input">
-                <option value="" disabled>اختر المحافظة</option>
-                {JORDAN_CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
+              <label htmlFor="city" className="field-label">الدولة / المدينة *</label>
+              <input id="city" name="city" required className="field-input" placeholder="مثال: الجزائر، سطيف..." />
             </div>
             <div>
               <label htmlFor="area" className="field-label">المنطقة / الحي *</label>

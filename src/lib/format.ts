@@ -6,17 +6,16 @@
 
 export const FILS_PER_JOD = 1000;
 
-const jodFormatter = new Intl.NumberFormat('ar-JO', {
-  style: 'currency',
-  currency: 'JOD',
+const jodFormatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
+  useGrouping: false,
 });
 
 const numberFormatter = new Intl.NumberFormat('ar-JO');
 
 export function formatJOD(fils: number): string {
-  return jodFormatter.format(fils / FILS_PER_JOD);
+  return `${jodFormatter.format(fils / FILS_PER_JOD)} JOD`;
 }
 
 export function formatNumber(value: number): string {
@@ -87,12 +86,6 @@ export const ARTICLE_STATUS = {
   PUBLISHED: 'منشور',
   SCHEDULED: 'مجدول',
 } as const;
-
-export const JORDAN_CITIES = [
-  'عمّان', 'الزرقاء', 'إربد', 'السلط', 'مدينة الحسين للشباب',
-  'عجلون', 'جرش', 'المفرق', 'الكرك', 'الطفيلة', 'معان',
-  'العقبة', 'مادبا', 'البتراء', 'سحاب', 'الرصيفة', 'طبربور',
-] as const;
 
 export const COVER_LABELS: Record<string, string> = {
   emerald: 'زمردي',
