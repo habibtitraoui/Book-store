@@ -10,7 +10,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const article = await getArticleBySlug(slug);
   if (!article) return { title: 'المقال غير موجود' };
   return {
     title: article.seo_title || article.title,
@@ -22,12 +22,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ArticlePage({ params }: Props) {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const article = await getArticleBySlug(slug);
   if (!article) notFound();
   const theme = COVER_THEMES[article.cover_style] ?? COVER_THEMES.emerald;
   let relatedSlugs: string[] = [];
   try { relatedSlugs = JSON.parse(article.related_book_ids || '[]'); } catch { relatedSlugs = []; }
-  const relatedBooks = getArticlesBySlugs(relatedSlugs);
+  const relatedBooks = await getArticlesBySlugs(relatedSlugs);
 
   return (
     <article className="container-site max-w-4xl py-10">

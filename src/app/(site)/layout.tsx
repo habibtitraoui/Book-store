@@ -6,7 +6,7 @@ import { Footer } from '@/components/Footer';
 import { WhatsAppFloat } from '@/components/WhatsAppFloat';
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
-  const settings = getSettings();
+  const settings = await getSettings();
   const [cartCount, user] = await Promise.all([getCartCount(), getCurrentUser()]);
 
   return (

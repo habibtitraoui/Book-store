@@ -1,19 +1,12 @@
 import { requireRole } from '@/lib/auth';
-import { queryAll } from '@/lib/db';
+import { getInventoryMovements, getNonArchivedBooksByTitle } from '@/lib/queries';
 import { formatDate, formatNumber } from '@/lib/format';
-import type { Book } from '@/lib/types';
 import { InventoryAdjustForm } from '@/components/admin/InventoryAdjustForm';
-
-type Movement = {
-  id: number; book_id: number; delta: number; reason: string; reference: string; actor: string; created_at: string; title: string;
-};
 
 export default async function AdminInventoryPage() {
   await requireRole('ADMIN');
-  const books = queryAll<Book>('SELECT * FROM books WHERE archived = 0 ORDER BY title');
-  const movements = queryAll<Movement>(
-    `SELECT m.*, b.title FROM inventory_movements m JOIN books b ON b.id = m.book_id ORDER BY m.id DESC LIMIT 40`,
-  );
+  const books = await getNonArchivedBooksByTitle();
+  const movements = await getInventoryMovements(40);
 
   return (
     <div className="space-y-6">

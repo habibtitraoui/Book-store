@@ -10,7 +10,7 @@ export default async function AdminCategoriesPage() {
         <p className="eyebrow mb-1">تنظيم الكتالوج</p>
         <h1 className="font-serif text-3xl font-bold text-ink">إدارة التصنيفات</h1>
       </div>
-      <CategoryManager categories={getCategories()} />
+      <CategoryManager categories={await getCategories()} />
     </div>
   );
 }

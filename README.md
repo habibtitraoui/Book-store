@@ -10,13 +10,19 @@ prices and order totals never suffer floating-point rounding.
 
 ## Quick start
 
+The app uses **PostgreSQL + Prisma** (no Supabase). For local development a Postgres instance is
+provided via Docker Compose:
+
 ```bash
+cp .env.example .env        # DATABASE_URL matches docker-compose.yml
+docker compose up -d        # PostgreSQL 16 on localhost:5432
 npm install
+npm run db:deploy           # apply Prisma migrations
+npm run db:seed             # load demo users, catalog and sample orders
 npm run dev
 ```
 
-Open `http://localhost:3000`. The SQLite database and seed catalog are created automatically on
-first request in `data/bookstore.sqlite` (no external database needed for local development).
+Open `http://localhost:3000`.
 
 ```bash
 npm run typecheck   # TypeScript check
@@ -46,7 +52,7 @@ Sample coupon codes: `AFOQ10` (10% off from 20 JOD), `READER5` (5 JOD off from 3
 **E-commerce**
 - Guest and authenticated carts with stock validation, coupon discounts, free-shipping progress.
 - Mobile-first checkout with Jordanian governorate selector, COD / bank transfer, saved addresses.
-- Atomic order creation: `BEGIN IMMEDIATE` transaction simultaneously inserts the order with
+- Atomic order creation: a Prisma interactive transaction simultaneously inserts the order with
   **historical title/author/price snapshots**, decrements stock, writes `inventory_movements`,
   increments coupon usage, and clears the cart.
 - Order statuses: Pending → Confirmed → Processing → Shipped → Delivered (or Cancelled, which
@@ -69,22 +75,42 @@ Sample coupon codes: `AFOQ10` (10% off from 20 JOD), `READER5` (5 JOD off from 3
 | Frontend | Next.js 15 App Router, React 19, TypeScript, Tailwind CSS |
 | Arabic typography | Self-hosted IBM Plex Sans Arabic + Amiri (`@fontsource`, no external font CDN) |
 | Backend | Next.js Server Actions + Route Handlers (`/api/upload`, `/api/uploads/[name]`) |
-| Development database | SQLite via Node's built-in `node:sqlite`, WAL mode, immediate transactions |
-| Production database target | PostgreSQL — Prisma schema in `prisma/schema.prisma`, compose file in `docker-compose.yml` |
+| Database | PostgreSQL 16 via Prisma (`prisma/schema.prisma`, migrations in `prisma/migrations/`), local instance in `docker-compose.yml`; client in `src/lib/prisma.ts` using the `@prisma/adapter-pg` driver adapter |
 | Authentication | scrypt password hashing with random salt, HMAC-free hashed session tokens in HTTP-only cookies |
 | Security | Zod validation, server-side RBAC, rate limiting, SameSite cookies, Next.js action origin checks, no card data stored |
 
-Key modules: `src/lib/db.ts` (schema/transactions), `seed.ts` (idempotent catalog seed), `auth.ts`,
-`cart.ts`, `settings.ts`, `queries.ts`, `format.ts`, `order.ts`, `rate-limit.ts`, and `src/actions/`.
+Key modules: `src/lib/prisma.ts` (Prisma client singleton), `mappers.ts` (Prisma models → app row
+shapes), `prisma/seed.ts` (idempotent catalog seed), `auth.ts`, `cart.ts`, `settings.ts`,
+`queries.ts`, `format.ts`, `order.ts`, `rate-limit.ts`, and `src/actions/`.
 
-### Migrating to PostgreSQL
+### Database setup (PostgreSQL + Prisma)
 
-The Prisma schema mirrors the SQLite tables and data-integrity rules. To move to PostgreSQL:
-1. Start Postgres with `docker compose up -d`, set `DATABASE_URL` (see `.env.example`).
-2. Provision Prisma (`npx prisma migrate deploy` / `prisma db push`) and replace the `src/lib/db.ts`
-   query helpers with a Prisma client, keeping the same service interfaces in `src/lib/*.ts`.
-3. Move uploaded files from `data/uploads` to object storage (e.g. ImageKit or S3) and update the
-   `/api/upload` handler.
+The only database is PostgreSQL, accessed through Prisma — there is no SQLite fallback and no
+Supabase dependency. All data access lives in `src/lib/` (`prisma.ts`, `queries.ts`, `cart.ts`,
+`auth.ts`, `settings.ts`, `rate-limit.ts`) and `src/actions/`; monetary values stay integer fils
+(columns `*_fils`) exactly as before.
+
+**Local development**
+
+```bash
+docker compose up -d        # or any PostgreSQL 16 you already run
+cp .env.example .env        # DATABASE_URL=postgresql://bookstore:change-me@localhost:5432/bookstore
+npm run db:deploy           # prisma migrate deploy — applies prisma/migrations/*
+npm run db:seed             # demo accounts + catalog (see table above)
+npm run db:studio           # optional: browse the database in Prisma Studio
+```
+
+**Production (e.g. Vercel)** — create any hosted PostgreSQL (Neon, Railway, self-hosted, …), set
+`DATABASE_URL` in the project environment variables, then run `npm run db:deploy` once (and
+`npm run db:seed` for the demo catalog). `postinstall` runs `prisma generate` automatically.
+Note: when `DATABASE_URL` uses a connection pooler (PgBouncer-style), append
+`?pgbouncer=true&connection_limit=1` for migrations/seed against that URL.
+
+**Schema changes** — edit `prisma/schema.prisma`, run `npm run db:migrate` (creates a migration),
+and commit the generated SQL under `prisma/migrations/`.
+
+Move uploaded files from `data/uploads` to object storage (e.g. ImageKit or S3) for multi-instance
+deployments and update the `/api/upload` handler.
 
 ## SEO & Security
 
@@ -107,16 +133,16 @@ The SRS §14 decisions were not yet confirmed, so the MVP ships with these docum
 - Physical branch address and contact details are sample placeholders in settings.
 - Reviews, wishlist, loyalty, and automated notifications are intentionally deferred to post-MVP.
 
-## Backups (local/preview)
+## Backups
 
-The database lives at `data/bookstore.sqlite` (and uploaded covers in `data/uploads/`). A simple
-online backup can be taken with SQLite's backup API:
+For PostgreSQL, schedule `pg_dump` daily and store encrypted copies off-site:
 
 ```bash
-node -e "const {DatabaseSync}=require('node:sqlite'); const src=new DatabaseSync('data/bookstore.sqlite'); src.backup('data/backups/bookstore-' + Date.now() + '.sqlite');"
+pg_dump "$DATABASE_URL" -Fc -f "backup-$(date +%F).dump"
+pg_restore -d "$DATABASE_URL" backup-YYYY-MM-DD.dump   # restore
 ```
 
-For production PostgreSQL, schedule `pg_dump` daily and store encrypted copies off-site.
+Uploaded book covers live in `data/uploads/` — back them up together with the database dump.
 
 ## Agent skills
 

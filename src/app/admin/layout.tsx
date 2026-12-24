@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'لوحة الإدارة', robots: { 
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireRole('ADMIN', 'STAFF');
-  const settings = getSettings();
+  const settings = await getSettings();
   return (
     <AdminShell user={{ name: user.name, role: user.role }} storeName={settings.store_name}>
       {children}

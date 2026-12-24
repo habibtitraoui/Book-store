@@ -1,4 +1,5 @@
-import { execute, queryAll, queryOne, withTransaction } from './db';
+import { prisma } from './prisma';
+import { toCouponRow } from './mappers';
 import { resolveCartKey } from './auth';
 import { getSettings } from './settings';
 import type { Coupon, CartLine, Totals } from './types';
@@ -7,40 +8,56 @@ export type { CartLine, Totals };
 
 export async function getCartLines(cartKey?: string): Promise<CartLine[]> {
   const key = cartKey ?? (await resolveCartKey());
-  return queryAll<CartLine>(
-    `SELECT c.book_id AS bookId, c.quantity,
-            b.id, b.slug, b.title, b.author, b.price_fils, b.compare_at_fils, b.stock,
-            b.cover_style, b.cover_image, b.published, b.archived
-     FROM cart_items c JOIN books b ON b.id = c.book_id
-     WHERE c.cart_key = ?
-     ORDER BY c.id DESC`,
-    key,
-  );
+  const items = await prisma.cartItem.findMany({
+    where: { cartKey: key },
+    include: { book: true },
+    orderBy: { id: 'desc' },
+  });
+  return items.map((item) => ({
+    bookId: item.bookId,
+    quantity: item.quantity,
+    id: item.bookId,
+    slug: item.book.slug,
+    title: item.book.title,
+    author: item.book.author,
+    price_fils: item.book.price,
+    compare_at_fils: item.book.compareAt,
+    stock: item.book.stock,
+    cover_style: item.book.coverStyle,
+    cover_image: item.book.coverImage,
+    published: item.book.published ? 1 : 0,
+    archived: item.book.archived ? 1 : 0,
+  }));
 }
 
 export async function getCartCount(cartKey?: string): Promise<number> {
   const key = cartKey ?? (await resolveCartKey());
-  const row = queryOne<{ total: number | null }>(
-    'SELECT SUM(quantity) AS total FROM cart_items WHERE cart_key = ?',
-    key,
-  );
-  return Number(row?.total ?? 0);
+  const agg = await prisma.cartItem.aggregate({
+    where: { cartKey: key },
+    _sum: { quantity: true },
+  });
+  return agg._sum.quantity ?? 0;
 }
 
-export function findCoupon(code: string): Coupon | null {
+export async function findCoupon(code: string): Promise<Coupon | null> {
   const clean = code.trim().toUpperCase();
   if (!clean) return null;
-  const coupon = queryOne<Coupon>('SELECT * FROM coupons WHERE code = ? AND active = 1', clean);
+  const coupon = await prisma.coupon.findFirst({
+    where: { code: clean, active: true },
+  });
   if (!coupon) return null;
-  if (coupon.expires_at && Date.parse(coupon.expires_at.replace(' ', 'T') + 'Z') < Date.now()) return null;
-  if (coupon.usage_limit > 0 && coupon.used_count >= coupon.usage_limit) return null;
-  return coupon;
+  if (coupon.expiresAt && coupon.expiresAt.getTime() < Date.now()) return null;
+  if (coupon.usageLimit > 0 && coupon.usedCount >= coupon.usageLimit) return null;
+  return toCouponRow(coupon);
 }
 
-export function calculateTotals(lines: CartLine[], couponCode = ''): Totals & { coupon: Coupon | null; error: string } {
-  const settings = getSettings();
+export async function calculateTotals(
+  lines: CartLine[],
+  couponCode = '',
+): Promise<Totals & { coupon: Coupon | null; error: string }> {
+  const settings = await getSettings();
   const subtotal = lines.reduce((sum, l) => sum + l.price_fils * l.quantity, 0);
-  const coupon = couponCode ? findCoupon(couponCode) : null;
+  const coupon = couponCode ? await findCoupon(couponCode) : null;
   let error = '';
   let discount = 0;
 
@@ -93,64 +110,62 @@ export async function validateCartForCheckout(cartKey?: string): Promise<{ lines
 export async function addToCart(bookId: number, quantity = 1) {
   const key = await resolveCartKey();
   const qty = Math.max(1, Math.min(99, Math.trunc(quantity)));
-  return withTransaction((db) => {
-    const book = db.prepare('SELECT id, title, stock, published, archived FROM books WHERE id = ?').get(bookId) as
-      | { id: number; title: string; stock: number; published: number; archived: number }
-      | undefined;
+  return prisma.$transaction(async (tx) => {
+    const book = await tx.book.findUnique({
+      where: { id: bookId },
+      select: { id: true, title: true, stock: true, published: true, archived: true },
+    });
     if (!book || !book.published || book.archived) throw new Error('هذا الكتاب غير متاح حالياً.');
-    const existing = db.prepare('SELECT quantity FROM cart_items WHERE cart_key = ? AND book_id = ?').get(key, bookId) as
-      | { quantity: number }
-      | undefined;
+    const existing = await tx.cartItem.findUnique({
+      where: { cartKey_bookId: { cartKey: key, bookId } },
+      select: { quantity: true },
+    });
     const next = Math.min(book.stock, (existing?.quantity ?? 0) + qty, 99);
     if (next < 1) throw new Error('الكتاب غير متوفر في المخزون.');
     if (existing) {
-      db.prepare('UPDATE cart_items SET quantity = ? WHERE cart_key = ? AND book_id = ?').run(next, key, bookId);
+      await tx.cartItem.update({
+        where: { cartKey_bookId: { cartKey: key, bookId } },
+        data: { quantity: next },
+      });
     } else {
-      db.prepare('INSERT INTO cart_items (cart_key, book_id, quantity) VALUES (?, ?, ?)').run(key, bookId, next);
+      await tx.cartItem.create({ data: { cartKey: key, bookId, quantity: next } });
     }
-    return { added: next - (existing?.quantity ?? 0), cartCount: countCart(db, key) };
+    const agg = await tx.cartItem.aggregate({ where: { cartKey: key }, _sum: { quantity: true } });
+    return { added: next - (existing?.quantity ?? 0), cartCount: agg._sum.quantity ?? 0 };
   });
 }
 
 export async function setCartQuantity(bookId: number, quantity: number) {
   const key = await resolveCartKey();
-  return withTransaction((db) => {
-    const book = db.prepare('SELECT stock, published, archived FROM books WHERE id = ?').get(bookId) as
-      | { stock: number; published: number; archived: number }
-      | undefined;
+  return prisma.$transaction(async (tx) => {
+    const book = await tx.book.findUnique({
+      where: { id: bookId },
+      select: { stock: true, published: true, archived: true },
+    });
     if (!book) throw new Error('الكتاب غير موجود.');
     if (quantity <= 0) {
-      db.prepare('DELETE FROM cart_items WHERE cart_key = ? AND book_id = ?').run(key, bookId);
+      await tx.cartItem.deleteMany({ where: { cartKey: key, bookId } });
     } else {
       if (!book.published || book.archived || book.stock < 1) throw new Error('الكتاب غير متوفر في المخزون.');
       const qty = Math.min(quantity, book.stock, 99);
-      db.prepare(
-        'INSERT INTO cart_items (cart_key, book_id, quantity) VALUES (?, ?, ?) ON CONFLICT(cart_key, book_id) DO UPDATE SET quantity = excluded.quantity',
-      ).run(key, bookId, qty);
+      await tx.cartItem.upsert({
+        where: { cartKey_bookId: { cartKey: key, bookId } },
+        create: { cartKey: key, bookId, quantity: qty },
+        update: { quantity: qty },
+      });
     }
-    return { cartCount: countCart(db, key) };
+    const agg = await tx.cartItem.aggregate({ where: { cartKey: key }, _sum: { quantity: true } });
+    return { cartCount: agg._sum.quantity ?? 0 };
   });
 }
 
 export async function removeCartItem(bookId: number) {
   const key = await resolveCartKey();
-  execute('DELETE FROM cart_items WHERE cart_key = ? AND book_id = ?', key, bookId);
-  return { cartCount: getCartCountSync(key) };
-}
-
-function countCart(db: { prepare: (sql: string) => { get: (...args: never[]) => unknown } }, key: string): number {
-  const row = db.prepare('SELECT SUM(quantity) AS total FROM cart_items WHERE cart_key = ?').get(key as never) as
-    | { total: number | null }
-    | undefined;
-  return Number(row?.total ?? 0);
-}
-
-function getCartCountSync(key: string): number {
-  const row = queryOne<{ total: number | null }>('SELECT SUM(quantity) AS total FROM cart_items WHERE cart_key = ?', key);
-  return Number(row?.total ?? 0);
+  await prisma.cartItem.deleteMany({ where: { cartKey: key, bookId } });
+  return { cartCount: await getCartCount(key) };
 }
 
 export async function clearCart(cartKey?: string) {
   const key = cartKey ?? (await resolveCartKey());
-  execute('DELETE FROM cart_items WHERE cart_key = ?', key);
+  await prisma.cartItem.deleteMany({ where: { cartKey: key } });
 }

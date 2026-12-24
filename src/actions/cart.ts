@@ -47,10 +47,10 @@ export async function applyCouponAction(code: string): Promise<{ ok: boolean; me
     revalidatePath('/checkout');
     return { ok: true, message: 'أُزيل رمز الخصم.', code: '' };
   }
-  const coupon = findCoupon(clean);
+  const coupon = await findCoupon(clean);
   if (!coupon) return { ok: false, message: 'رمز الخصم غير صالح أو منتهي الصلاحية.', code: '' };
   const lines = await getCartLines();
-  const totals = calculateTotals(lines, clean);
+  const totals = await calculateTotals(lines, clean);
   if (totals.error) return { ok: false, message: totals.error, code: '' };
   jar.set(COUPON_COOKIE, clean, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 86400 * 7 });
   revalidatePath('/cart');
@@ -62,5 +62,6 @@ export async function getCartState() {
   const jar = await cookies();
   const couponCode = jar.get(COUPON_COOKIE)?.value ?? '';
   const lines = await getCartLines();
-  return { lines, totals: calculateTotals(lines, couponCode), couponCode, count: getCartCount() };
+  const [totals, count] = await Promise.all([calculateTotals(lines, couponCode), getCartCount()]);
+  return { lines, totals, couponCode, count };
 }

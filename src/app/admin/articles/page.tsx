@@ -1,14 +1,13 @@
 import Link from 'next/link';
 import { PenLine, Plus, Trash2 } from 'lucide-react';
 import { requireRole } from '@/lib/auth';
-import { queryAll } from '@/lib/db';
+import { getAdminArticles } from '@/lib/queries';
 import { ARTICLE_STATUS, formatDate } from '@/lib/format';
-import type { Article } from '@/lib/types';
 import { DeleteArticleButton } from '@/components/admin/DeleteArticleButton';
 
 export default async function AdminArticlesPage() {
   await requireRole('ADMIN');
-  const articles = queryAll<Article>('SELECT * FROM articles ORDER BY updated_at DESC, id DESC');
+  const articles = await getAdminArticles();
 
   return (
     <div className="space-y-6">

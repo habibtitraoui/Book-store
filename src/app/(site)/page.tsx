@@ -9,13 +9,18 @@ import { Newsletter } from '@/components/Newsletter';
 import { getBooks, getCategories, getPublishedArticles } from '@/lib/queries';
 import { getSettings } from '@/lib/settings';
 
-export default function HomePage() {
-  const settings = getSettings();
-  const categories = getCategories();
-  const featured = getBooks({ featured: true, perPage: 4 }).items;
-  const newArrivals = getBooks({ sort: 'newest', perPage: 4 }).items;
-  const bestsellers = getBooks({ bestseller: true, perPage: 4 }).items;
-  const articles = getPublishedArticles(3);
+export default async function HomePage() {
+  const settings = await getSettings();
+  const categories = await getCategories();
+  const [featuredRes, newArrivalsRes, bestsellersRes, articles] = await Promise.all([
+    getBooks({ featured: true, perPage: 4 }),
+    getBooks({ sort: 'newest', perPage: 4 }),
+    getBooks({ bestseller: true, perPage: 4 }),
+    getPublishedArticles(3),
+  ]);
+  const featured = featuredRes.items;
+  const newArrivals = newArrivalsRes.items;
+  const bestsellers = bestsellersRes.items;
 
   return (
     <>

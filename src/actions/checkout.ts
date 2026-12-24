@@ -5,10 +5,9 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getCurrentUser, resolveCartKey } from '@/lib/auth';
-import { calculateTotals, getCartLines } from '@/lib/cart';
+import { calculateTotals } from '@/lib/cart';
 import { COUPON_COOKIE } from '@/lib/constants';
-import { withTransaction } from '@/lib/db';
-import { execute } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 import { generateOrderNumber } from '@/lib/order';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getSettings } from '@/lib/settings';
@@ -31,7 +30,7 @@ export type CheckoutState = { error?: string };
 export async function placeOrderAction(_prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
   const h = await headers();
   const ip = (h.get('x-forwarded-for') ?? 'local').split(',')[0].trim();
-  if (!checkRateLimit(`checkout:${ip}`, 6, 600)) {
+  if (!(await checkRateLimit(`checkout:${ip}`, 6, 600))) {
     return { error: 'تم إرسال طلبات كثيرة، يرجى المحاولة بعد بضع دقائق.' };
   }
 
@@ -49,7 +48,7 @@ export async function placeOrderAction(_prev: CheckoutState, formData: FormData)
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const input = parsed.data;
-  const settings = getSettings();
+  const settings = await getSettings();
   if (input.paymentMethod === 'COD' && !settings.payment_cod) return { error: 'الدفع عند الاستلام غير مفعّل حالياً.' };
   if (input.paymentMethod === 'BANK' && !settings.payment_bank) return { error: 'التحويل البنكي غير مفعّل حالياً.' };
 
@@ -58,12 +57,27 @@ export async function placeOrderAction(_prev: CheckoutState, formData: FormData)
   let orderNumber = '';
 
   try {
-    orderNumber = withTransaction((db) => {
-      const lines = db.prepare(
-        `SELECT c.book_id AS bookId, c.quantity, b.title, b.author, b.cover_style, b.cover_image,
-                b.price_fils, b.stock, b.published, b.archived
-         FROM cart_items c JOIN books b ON b.id = c.book_id WHERE c.cart_key = ? ORDER BY c.id`,
-      ).all(cartKey) as CartLine[];
+    orderNumber = await prisma.$transaction(async (tx) => {
+      const items = await tx.cartItem.findMany({
+        where: { cartKey },
+        include: { book: true },
+        orderBy: { id: 'asc' },
+      });
+      const lines: CartLine[] = items.map((item) => ({
+        bookId: item.bookId,
+        quantity: item.quantity,
+        id: item.bookId,
+        slug: item.book.slug,
+        title: item.book.title,
+        author: item.book.author,
+        price_fils: item.book.price,
+        compare_at_fils: item.book.compareAt,
+        stock: item.book.stock,
+        cover_style: item.book.coverStyle,
+        cover_image: item.book.coverImage,
+        published: item.book.published ? 1 : 0,
+        archived: item.book.archived ? 1 : 0,
+      }));
 
       if (!lines.length) throw new Error('سلة التسوق فارغة.');
       for (const l of lines) {
@@ -71,45 +85,69 @@ export async function placeOrderAction(_prev: CheckoutState, formData: FormData)
         if (l.stock < l.quantity) throw new Error(`الكمية المطلوبة من «${l.title}» غير متوفرة حالياً (المتاح: ${l.stock}).`);
       }
 
-      const totals = calculateTotals(lines, input.couponCode);
+      const totals = await calculateTotals(lines, input.couponCode);
       if (totals.error) throw new Error(totals.error);
 
-      const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
       const number = generateOrderNumber();
-
-      const orderRes = db.prepare(`INSERT INTO orders
-        (order_number, user_id, customer_name, customer_phone, customer_email, city, area, address,
-         delivery_notes, payment_method, payment_status, status, subtotal_fils, discount_fils,
-         coupon_code, shipping_fils, total_fils, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNPAID', 'PENDING', ?, ?, ?, ?, ?, ?, ?)`).run(
-        number, user?.id ?? null, input.fullName, input.phone, input.email,
-        input.city, input.area, input.address, input.notes, input.paymentMethod,
-        totals.subtotal, totals.discount, totals.coupon?.code ?? '', totals.shipping, totals.total,
-        now, now,
-      );
-      const orderId = Number(orderRes.lastInsertRowid);
-
-      const decStmt = db.prepare('UPDATE books SET stock = stock - ?, popularity = popularity + ?, updated_at = ? WHERE id = ? AND stock >= ?');
-      const movementStmt = db.prepare('INSERT INTO inventory_movements (book_id, delta, reason, reference, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)');
-      const itemStmt = db.prepare(`INSERT INTO order_items
-        (order_id, book_id, title_snapshot, author_snapshot, cover_snapshot, unit_price_fils, quantity, line_total_fils)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+      const order = await tx.order.create({
+        data: {
+          orderNumber: number,
+          userId: user?.id ?? null,
+          customerName: input.fullName,
+          customerPhone: input.phone,
+          customerEmail: input.email,
+          city: input.city,
+          area: input.area,
+          address: input.address,
+          deliveryNotes: input.notes,
+          paymentMethod: input.paymentMethod,
+          paymentStatus: 'UNPAID',
+          status: 'PENDING',
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          couponCode: totals.coupon?.code ?? '',
+          shipping: totals.shipping,
+          total: totals.total,
+        },
+      });
 
       for (const line of lines) {
-        const res = decStmt.run(line.quantity, line.quantity, now, line.bookId, line.quantity);
-        if (res.changes !== 1) throw new Error(`تعذّر حجز الكمية المطلوبة من «${line.title}»، يرجى المحاولة مجدداً.`);
-        movementStmt.run(line.bookId, -line.quantity, 'ORDER', number, user?.name ?? 'طلب عميل', now);
-        itemStmt.run(
-          orderId, line.bookId, line.title, line.author, line.cover_image || line.cover_style,
-          line.price_fils, line.quantity, line.price_fils * line.quantity,
-        );
+        const res = await tx.book.updateMany({
+          where: { id: line.bookId, stock: { gte: line.quantity } },
+          data: { stock: { decrement: line.quantity }, popularity: { increment: line.quantity } },
+        });
+        if (res.count !== 1) throw new Error(`تعذّر حجز الكمية المطلوبة من «${line.title}»، يرجى المحاولة مجدداً.`);
+        await tx.inventoryMovement.create({
+          data: {
+            bookId: line.bookId,
+            delta: -line.quantity,
+            reason: 'ORDER',
+            reference: number,
+            actor: user?.name ?? 'طلب عميل',
+          },
+        });
+        await tx.orderItem.create({
+          data: {
+            orderId: order.id,
+            bookId: line.bookId,
+            titleSnapshot: line.title,
+            authorSnapshot: line.author,
+            coverSnapshot: line.cover_image || line.cover_style,
+            unitPrice: line.price_fils,
+            quantity: line.quantity,
+            lineTotal: line.price_fils * line.quantity,
+          },
+        });
       }
 
       if (totals.coupon) {
-        db.prepare('UPDATE coupons SET used_count = used_count + 1 WHERE id = ?').run(totals.coupon.id);
+        await tx.coupon.update({
+          where: { id: totals.coupon.id },
+          data: { usedCount: { increment: 1 } },
+        });
       }
 
-      db.prepare('DELETE FROM cart_items WHERE cart_key = ?').run(cartKey);
+      await tx.cartItem.deleteMany({ where: { cartKey } });
       return number;
     });
   } catch (err) {
@@ -127,10 +165,13 @@ export async function placeOrderAction(_prev: CheckoutState, formData: FormData)
 export async function verifyOrderTracking(orderNumber: string, phone: string): Promise<{ ok: boolean; error?: string }> {
   const h = await headers();
   const ip = (h.get('x-forwarded-for') ?? 'local').split(',')[0].trim();
-  if (!checkRateLimit(`track:${ip}`, 15, 600)) return { ok: false, error: 'محاولات كثيرة، حاول بعد بضع دقائق.' };
+  if (!(await checkRateLimit(`track:${ip}`, 15, 600))) return { ok: false, error: 'محاولات كثيرة، حاول بعد بضع دقائق.' };
   const cleanPhone = phone.replace(/\s/g, '');
-  const row = execute('SELECT 1 FROM orders WHERE order_number = ? AND REPLACE(customer_phone, \' \', \'\') = ?', orderNumber, cleanPhone);
-  if (row.changes === 0) return { ok: false, error: 'رقم الطلب أو رقم الهاتف غير مطابق.' };
+  const row = await prisma.order.findFirst({
+    where: { orderNumber, customerPhone: cleanPhone },
+    select: { id: true },
+  });
+  if (!row) return { ok: false, error: 'رقم الطلب أو رقم الهاتف غير مطابق.' };
   (await cookies()).set(`bs_order_${orderNumber}`, '1', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 86400 * 30 });
   return { ok: true };
 }

@@ -19,7 +19,7 @@ export default async function OrderDetailPage({ params, searchParams }: {
 }) {
   const { number } = await params;
   const { new: isNew } = await searchParams;
-  const data = getOrderWithItems(number);
+  const data = await getOrderWithItems(number);
   if (!data) notFound();
   const { order, items } = data;
   const user = await getCurrentUser();
@@ -37,7 +37,7 @@ export default async function OrderDetailPage({ params, searchParams }: {
     );
   }
 
-  const settings = getSettings();
+  const settings = await getSettings();
   const currentStep = STEPS.indexOf(order.status as (typeof STEPS)[number]);
   const stepIndex = currentStep === -1 ? 0 : currentStep;
 

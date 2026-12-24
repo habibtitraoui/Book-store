@@ -1,10 +1,14 @@
-// Production PostgreSQL target schema (Prisma).
-// The local zero-dependency preview uses an equivalent SQLite schema in src/lib/db.ts
-// with integer fils (1 JOD = 1000 fils) for exact monetary arithmetic.
-// When migrating to PostgreSQL, use Decimal(12,3) or integer fils consistently.
+// PostgreSQL database schema (Prisma) — the app's only database.
+// Monetary values are integer fils (1 JOD = 1000 fils) for exact arithmetic.
+// Provision locally with `docker compose up -d`, apply with
+// `npx prisma migrate deploy`, then seed with `npm run db:seed`.
 
 generator client {
   provider = "prisma-client-js"
+  // Run the query compiler in WebAssembly together with the
+  // @prisma/adapter-pg driver adapter (see src/lib/prisma.ts):
+  // no native query-engine binary needs to be downloaded or shipped.
+  engineType = "client"
 }
 
 datasource db {

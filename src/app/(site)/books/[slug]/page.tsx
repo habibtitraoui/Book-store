@@ -13,7 +13,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const book = getBookBySlug(slug);
+  const book = await getBookBySlug(slug);
   if (!book) return { title: 'الكتاب غير موجود' };
   const title = `${book.title} — ${book.author}`;
   return {
@@ -26,10 +26,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function BookDetailsPage({ params }: Props) {
   const { slug } = await params;
-  const book = getBookBySlug(slug);
+  const book = await getBookBySlug(slug);
   if (!book) notFound();
-  const related = getRelatedBooks(book, 4);
-  const settings = getSettings();
+  const related = await getRelatedBooks(book, 4);
+  const settings = await getSettings();
   const discount = book.compare_at_fils > book.price_fils
     ? Math.round((1 - book.price_fils / book.compare_at_fils) * 100) : 0;
 

@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   description: 'تعرّف على مكتبة الأفق، رسالتها، قيمها، وشغفها بالكتاب والثقافة في الأردن.',
 };
 
-export default function AboutPage() {
-  const s = getSettings();
+export default async function AboutPage() {
+  const s = await getSettings();
   return (
     <div className="container-site py-10">
       <nav className="mb-8 text-xs text-ink-muted"><Link href="/" className="hover:text-amber-dark">الرئيسية</Link> / <span className="text-ink">عن المكتبة</span></nav>

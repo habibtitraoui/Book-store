@@ -6,7 +6,7 @@ import { AlertTriangle } from 'lucide-react';
 import { CheckoutForm } from '@/components/CheckoutForm';
 import { calculateTotals, validateCartForCheckout } from '@/lib/cart';
 import { COUPON_COOKIE } from '@/lib/constants';
-import { queryAll } from '@/lib/db';
+import { getUserAddresses } from '@/lib/queries';
 import { getCurrentUser } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 
@@ -16,13 +16,10 @@ export default async function CheckoutPage() {
   const { lines, errors } = await validateCartForCheckout();
   if (lines.length === 0) redirect('/cart');
   const couponCode = (await cookies()).get(COUPON_COOKIE)?.value ?? '';
-  const totals = calculateTotals(lines, couponCode);
-  const settings = getSettings();
+  const totals = await calculateTotals(lines, couponCode);
+  const settings = await getSettings();
   const user = await getCurrentUser();
-  const addresses = user
-    ? queryAll<{ id: number; label: string; full_name: string; phone: string; city: string; area: string; details: string; notes: string }>(
-        'SELECT id, label, full_name, phone, city, area, details, notes FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id DESC', user.id)
-    : [];
+  const addresses = user ? await getUserAddresses(user.id) : [];
 
   return (
     <div className="container-site py-10">

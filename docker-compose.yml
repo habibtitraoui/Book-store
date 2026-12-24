@@ -1,6 +1,12 @@
+# Local PostgreSQL database for development (matches DATABASE_URL in .env.example).
+# Usage:
+#   docker compose up -d
+#   npm run db:deploy   # apply prisma migrations
+#   npm run db:seed     # load the demo catalog
 services:
   postgres:
     image: postgres:16-alpine
+    container_name: bookstore-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: bookstore
