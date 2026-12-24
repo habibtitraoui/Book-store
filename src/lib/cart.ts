@@ -1,6 +1,7 @@
 import { prisma } from './prisma';
 import { toCouponRow } from './mappers';
 import { resolveCartKey } from './auth';
+import { formatJOD } from './format';
 import { getSettings } from './settings';
 import type { Coupon, CartLine, Totals } from './types';
 
@@ -65,7 +66,7 @@ export async function calculateTotals(
     error = 'رمز الخصم غير صالح أو منتهي الصلاحية.';
   } else if (coupon) {
     if (subtotal < coupon.min_order_fils) {
-      error = `الحد الأدنى لاستخدام هذا الرمز هو ${(coupon.min_order_fils / 1000).toFixed(3)} د.أ.`;
+      error = `الحد الأدنى لاستخدام هذا الرمز هو ${formatJOD(coupon.min_order_fils)}.`;
     } else {
       discount = coupon.discount_type === 'PERCENT'
         ? Math.round(subtotal * coupon.value / 100)

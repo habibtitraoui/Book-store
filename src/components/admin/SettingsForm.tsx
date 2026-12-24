@@ -53,8 +53,8 @@ export function SettingsForm({ s }: { s: SiteSettings }) {
           <h2 className="font-serif text-xl font-bold text-ink">الشحن والدفع</h2>
           <p className="text-xs text-ink-muted">العملة: الدينار الأردني (JOD) · تُخزَّن المبالغ بالفلس لضمان الدقّة.</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div><label className="field-label">رسوم التوصيل (د.أ)</label><input name="shipping_fee" type="number" step="0.001" min="0" defaultValue={num(s.shipping_fee_fils)} className="field-input" /></div>
-            <div><label className="field-label">حدّ الشحن المجاني (د.أ)</label><input name="free_shipping_threshold" type="number" step="0.001" min="0" defaultValue={num(s.free_shipping_threshold_fils)} className="field-input" /></div>
+            <div><label className="field-label">رسوم التوصيل (JOD)</label><input name="shipping_fee" type="number" step="0.001" min="0" defaultValue={num(s.shipping_fee_fils)} className="field-input" /></div>
+            <div><label className="field-label">حدّ الشحن المجاني (JOD)</label><input name="free_shipping_threshold" type="number" step="0.001" min="0" defaultValue={num(s.free_shipping_threshold_fils)} className="field-input" /></div>
           </div>
           <div className="space-y-2 pt-2">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="payment_cod" defaultChecked={s.payment_cod} className="h-4 w-4 accent-[#172E28]" /> تفعيل الدفع عند الاستلام (COD)</label>

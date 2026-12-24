@@ -72,7 +72,7 @@ export default async function BookDetailsPage({ params }: Props) {
             )}
           </div>
           <div className="mt-5 flex items-center justify-center gap-4 rounded-xl bg-paper-warm px-4 py-3 text-xs font-medium text-ink-soft">
-            <span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-amber" /> توصيل لكل الأردن</span>
+            <span className="inline-flex items-center gap-1.5"><Truck className="h-4 w-4 text-amber" /> توصيل لجميع الدول</span>
             <span className="inline-flex items-center gap-1.5"><Package className="h-4 w-4 text-amber" /> تغليف آمن</span>
           </div>
         </div>

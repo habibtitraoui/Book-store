@@ -81,7 +81,7 @@ export async function Footer({ settings }: { settings: SiteSettings }) {
       <div className="border-t border-white/10">
         <div className="container-site flex flex-col items-center justify-between gap-2 py-5 text-xs text-paper/50 sm:flex-row">
           <span>© {year} {settings.store_name}. جميع الحقوق محفوظة.</span>
-          <span>صُمّم لقرّاء الأردن · الأسعار بالدينار الأردني (د.أ)</span>
+          <span>صُمّم لقرّاء الأردن · الأسعار بالدينار الأردني (JOD)</span>
         </div>
       </div>
     </footer>

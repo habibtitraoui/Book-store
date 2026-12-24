@@ -87,12 +87,12 @@ export function BookForm({ book, categories }: { book?: Book; categories: Catego
             <h2 className="font-serif text-xl font-bold text-ink">السعر والمخزون</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label htmlFor="b-price" className="field-label">السعر (د.أ) *</label>
+                <label htmlFor="b-price" className="field-label">السعر (JOD) *</label>
                 <input id="b-price" name="price" type="number" step="0.001" min="0" required
                   defaultValue={book ? price(book.price_fils) : ''} className="field-input" />
               </div>
               <div>
-                <label htmlFor="b-compare" className="field-label">السعر قبل الخصم (د.أ)</label>
+                <label htmlFor="b-compare" className="field-label">السعر قبل الخصم (JOD)</label>
                 <input id="b-compare" name="compare_at" type="number" step="0.001" min="0"
                   defaultValue={book ? price(book.compare_at_fils) : ''} className="field-input" />
               </div>

@@ -17,7 +17,7 @@ const checkoutSchema = z.object({
   fullName: z.string().trim().min(3, 'يرجى إدخال الاسم الكامل').max(100),
   phone: z.string().trim().regex(/^(\+?962|0)?7\d{8}$/, 'يرجى إدخال رقم هاتف أردني صحيح (مثل 0791234567)'),
   email: z.string().trim().email('البريد الإلكتروني غير صحيح').or(z.literal('')),
-  city: z.string().trim().min(2, 'يرجى اختيار المحافظة').max(60),
+  city: z.string().trim().min(2, 'يرجى إدخال الدولة والمدينة').max(60),
   area: z.string().trim().min(2, 'يرجى إدخال المنطقة / الحي').max(80),
   address: z.string().trim().min(6, 'يرجى إدخال عنوان التوصيل بالتفصيل').max(400),
   notes: z.string().trim().max(400).default(''),
