@@ -1,27 +1,14 @@
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { requireRole } from '@/lib/auth';
-import { queryAll } from '@/lib/db';
+import { getAdminCustomers } from '@/lib/queries';
 import { formatDate, formatJOD } from '@/lib/format';
 import { CustomerToggle } from '@/components/admin/CustomerToggle';
-
-type CustomerRow = {
-  id: number; name: string; email: string; phone: string; active: number; created_at: string;
-  order_count: number; total_spent: number;
-};
 
 export default async function AdminCustomersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await requireRole('ADMIN', 'STAFF');
   const { q = '' } = await searchParams;
-  const customers = queryAll<CustomerRow>(
-    `SELECT u.id, u.name, u.email, u.phone, u.active, u.created_at,
-       COUNT(o.id) AS order_count,
-       COALESCE(SUM(CASE WHEN o.status != 'CANCELLED' THEN o.total_fils ELSE 0 END), 0) AS total_spent
-     FROM users u LEFT JOIN orders o ON o.user_id = u.id
-     WHERE u.role = 'CUSTOMER' AND (? = '' OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)
-     GROUP BY u.id ORDER BY u.created_at DESC`,
-    q, `%${q}%`, `%${q}%`, `%${q}%`,
-  );
+  const customers = await getAdminCustomers(q);
 
   return (
     <div className="space-y-6">

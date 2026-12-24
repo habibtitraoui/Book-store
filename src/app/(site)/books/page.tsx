@@ -42,9 +42,9 @@ export default async function BooksPage({ searchParams }: Params) {
   const sort = param(sp, 'sort') || 'newest';
   const featured = param(sp, 'featured') === '1';
   const page = Math.max(1, Number(param(sp, 'page') || 1));
-  const categories = getCategories();
+  const categories = await getCategories();
 
-  const result = getBooks({
+  const result = await getBooks({
     q, category,
     minPrice: minPrice ? Number(minPrice) : undefined,
     maxPrice: maxPrice ? Number(maxPrice) : undefined,

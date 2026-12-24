@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default async function ArticlesPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
   const { category } = await searchParams;
-  const all = getPublishedArticles();
+  const all = await getPublishedArticles();
   const categories = Array.from(new Set(all.map((a) => a.category)));
   const articles = category ? all.filter((a) => a.category === category) : all;
 

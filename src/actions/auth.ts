@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { authenticate, createSession, destroySession, getCurrentUser } from '@/lib/auth';
-import { execute, queryOne } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/crypto';
 import { checkRateLimit } from '@/lib/rate-limit';
 
@@ -17,7 +17,7 @@ function clientIp() {
 
 export async function loginAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const ip = await clientIp();
-  if (!checkRateLimit(`login:${ip}`, 12, 300)) return { error: 'محاولات كثيرة، يرجى المحاولة بعد بضع دقائق.' };
+  if (!(await checkRateLimit(`login:${ip}`, 12, 300))) return { error: 'محاولات كثيرة، يرجى المحاولة بعد بضع دقائق.' };
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const password = String(formData.get('password') ?? '');
   const next = String(formData.get('next') ?? '');
@@ -43,7 +43,7 @@ const registerSchema = z.object({
 
 export async function registerAction(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const ip = await clientIp();
-  if (!checkRateLimit(`register:${ip}`, 8, 600)) return { error: 'محاولات كثيرة، يرجى المحاولة لاحقاً.' };
+  if (!(await checkRateLimit(`register:${ip}`, 8, 600))) return { error: 'محاولات كثيرة، يرجى المحاولة لاحقاً.' };
   const parsed = registerSchema.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -52,14 +52,13 @@ export async function registerAction(_prev: AuthState, formData: FormData): Prom
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const { name, email, phone, password } = parsed.data;
-  const exists = queryOne('SELECT id FROM users WHERE email = ?', email);
+  const exists = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (exists) return { error: 'هذا البريد الإلكتروني مسجّل مسبقاً.' };
 
-  const res = execute(
-    'INSERT INTO users (name, email, phone, password_hash, role, active) VALUES (?, ?, ?, ?, ?, 1)',
-    name, email, phone, hashPassword(password), 'CUSTOMER',
-  );
-  await createSession(Number(res.lastInsertRowid));
+  const user = await prisma.user.create({
+    data: { name, email, phone, passwordHash: hashPassword(password), role: 'CUSTOMER', active: true },
+  });
+  await createSession(user.id);
   revalidatePath('/', 'layout');
   redirect('/account');
 }
@@ -77,13 +76,11 @@ export async function updateProfileAction(_prev: AuthState, formData: FormData):
   const phone = String(formData.get('phone') ?? '').trim();
   if (name.length < 2 || phone.length < 8) return { error: 'يرجى إدخال اسم ورقم هاتف صحيحين.' };
   const password = String(formData.get('new_password') ?? '').trim();
-  if (password) {
-    if (password.length < 8) return { error: 'كلمة المرور الجديدة يجب أن تكون ٨ أحرف على الأقل.' };
-    execute('UPDATE users SET name = ?, phone = ?, password_hash = ? WHERE id = ?',
-      name, phone, hashPassword(password), user.id);
-  } else {
-    execute('UPDATE users SET name = ?, phone = ? WHERE id = ?', name, phone, user.id);
-  }
+  if (password && password.length < 8) return { error: 'كلمة المرور الجديدة يجب أن تكون ٨ أحرف على الأقل.' };
+  await prisma.user.update({
+    where: { id: user.id },
+    data: password ? { name, phone, passwordHash: hashPassword(password) } : { name, phone },
+  });
   revalidatePath('/account');
   revalidatePath('/', 'layout');
   return { success: 'تم حفظ بياناتك بنجاح.' };
@@ -101,10 +98,9 @@ export async function saveAddressAction(_prev: AuthState, formData: FormData): P
   if (!fullName || phone.length < 8 || !city || !area || !details) {
     return { error: 'يرجى تعبئة جميع حقول العنوان بشكل صحيح.' };
   }
-  execute(
-    'INSERT INTO addresses (user_id, label, full_name, phone, city, area, details) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    user.id, label, fullName, phone, city, area, details,
-  );
+  await prisma.address.create({
+    data: { userId: user.id, label, fullName, phone, city, area, details },
+  });
   revalidatePath('/account');
   return { success: 'تمت إضافة العنوان.' };
 }
@@ -112,6 +108,6 @@ export async function saveAddressAction(_prev: AuthState, formData: FormData): P
 export async function deleteAddressAction(id: number) {
   const user = await getCurrentUser();
   if (!user) return;
-  execute('DELETE FROM addresses WHERE id = ? AND user_id = ?', id, user.id);
+  await prisma.address.deleteMany({ where: { id, userId: user.id } });
   revalidatePath('/account');
 }

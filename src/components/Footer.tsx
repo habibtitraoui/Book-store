@@ -4,8 +4,8 @@ import { Logo } from './Header';
 import { getCategories } from '@/lib/queries';
 import type { SiteSettings } from '@/lib/settings';
 
-export function Footer({ settings }: { settings: SiteSettings }) {
-  const categories = getCategories().slice(0, 6);
+export async function Footer({ settings }: { settings: SiteSettings }) {
+  const categories = (await getCategories()).slice(0, 6);
   const whatsappUrl = settings.whatsapp ? `https://wa.me/${settings.whatsapp.replace(/\D/g, '')}` : '#';
   const year = new Date().getFullYear();
 

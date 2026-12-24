@@ -1,18 +1,17 @@
 import Link from 'next/link';
 import { Plus, Search } from 'lucide-react';
 import { requireRole } from '@/lib/auth';
-import { queryAll } from '@/lib/db';
+import { getAdminBookList, getAdminCategories } from '@/lib/queries';
 import { formatJOD, formatNumber, normalizeArabic } from '@/lib/format';
-import type { Book, Category } from '@/lib/types';
 import { BookCover } from '@/components/BookCover';
 import { ArchiveBookButton } from '@/components/admin/ArchiveBookButton';
 
 export default async function AdminBooksPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await requireRole('ADMIN');
   const { q = '' } = await searchParams;
-  const categories = queryAll<Category>('SELECT * FROM categories ORDER BY sort_order');
+  const categories = await getAdminCategories();
   const catMap = new Map(categories.map((c) => [c.id, c.name]));
-  let books = queryAll<Book>('SELECT * FROM books WHERE archived = 0 ORDER BY updated_at DESC, id DESC');
+  let books = await getAdminBookList();
   if (q.trim()) {
     const nq = normalizeArabic(q);
     books = books.filter((b) => normalizeArabic(`${b.title} ${b.author} ${b.isbn}`).includes(nq));

@@ -16,7 +16,7 @@ const ALLOWED: Record<string, string> = {
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (user?.role !== 'ADMIN') return NextResponse.json({ error: 'غير مصرح لك برفع الملفات.' }, { status: 403 });
-  if (!checkRateLimit(`upload:${user.id}`, 40, 3600)) {
+  if (!(await checkRateLimit(`upload:${user.id}`, 40, 3600))) {
     return NextResponse.json({ error: 'تم تجاوز حدّ الرفع، حاول لاحقاً.' }, { status: 429 });
   }
 

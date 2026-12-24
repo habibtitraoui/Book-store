@@ -120,6 +120,20 @@ export type Order = {
   updated_at: string;
 };
 
+export type AddressRow = {
+  id: number;
+  user_id: number;
+  label: string;
+  full_name: string;
+  phone: string;
+  city: string;
+  area: string;
+  details: string;
+  notes: string;
+  is_default: number;
+  created_at: string;
+};
+
 export type OrderItem = {
   id: number;
   order_id: number;

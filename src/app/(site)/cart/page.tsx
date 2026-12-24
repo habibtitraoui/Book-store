@@ -15,8 +15,8 @@ export const metadata: Metadata = { title: 'سلة التسوق', robots: { inde
 export default async function CartPage() {
   const lines = await getCartLines();
   const couponCode = (await cookies()).get(COUPON_COOKIE)?.value ?? '';
-  const totals = calculateTotals(lines, couponCode);
-  const settings = getSettings();
+  const totals = await calculateTotals(lines, couponCode);
+  const settings = await getSettings();
   const progress = totals.freeShippingThreshold > 0
     ? Math.min(100, Math.round(((totals.subtotal - totals.discount) / totals.freeShippingThreshold) * 100)) : 100;
 

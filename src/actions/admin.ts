@@ -2,11 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
+import type { OrderStatus, PaymentStatus } from '@prisma/client';
 import { requireRole } from '@/lib/auth';
-import { execute, queryAll, queryOne, withTransaction } from '@/lib/db';
+import { prisma } from '@/lib/prisma';
 import { normalizeArabic, slugify, toFils } from '@/lib/format';
 import { saveSettings, type SiteSettings } from '@/lib/settings';
-import type { Book, Order, OrderItem } from '@/lib/types';
 
 export type AdminState = { error?: string; success?: string };
 
@@ -71,44 +71,61 @@ export async function saveBookAction(_prev: AdminState, formData: FormData): Pro
   const slugBase = slugify(b.title);
   const searchText = normalizeArabic(`${b.title} ${b.author} ${b.translator} ${b.publisher}`);
   const categoryId = b.category_id || null;
-  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-  const result = withTransaction((db) => {
-    let slug = slugBase;
+  const bookData = {
+    title: b.title,
+    author: b.author,
+    translator: b.translator,
+    publisher: b.publisher,
+    isbn: b.isbn,
+    pages: b.pages,
+    language: b.language,
+    publicationDate: b.publication_date,
+    shortDescription: b.short_description,
+    description: b.description,
+    searchText,
+    categoryId,
+    price: toFils(b.price),
+    compareAt: toFils(b.compare_at),
+    stock: b.stock,
+    coverStyle: b.cover_style,
+    coverImage: b.cover_image,
+    featured: b.featured,
+    bestseller: b.bestseller,
+    published: b.published,
+  };
+
+  const result = await prisma.$transaction(async (tx) => {
     if (id) {
-      const existing = db.prepare('SELECT id, slug, stock FROM books WHERE id = ?').get(id) as { id: number; slug: string; stock: number } | undefined;
+      const existing = await tx.book.findUnique({
+        where: { id },
+        select: { id: true, slug: true, stock: true },
+      });
       if (!existing) return { error: 'الكتاب غير موجود.' };
-      slug = existing.slug;
-      db.prepare(`UPDATE books SET
-        title=?, author=?, translator=?, publisher=?, isbn=?, pages=?, language=?, publication_date=?,
-        short_description=?, description=?, search_text=?, category_id=?, price_fils=?, compare_at_fils=?,
-        stock=?, cover_style=?, cover_image=?, featured=?, bestseller=?, published=?, updated_at=?
-        WHERE id=?`).run(
-        b.title, b.author, b.translator, b.publisher, b.isbn, b.pages, b.language, b.publication_date,
-        b.short_description, b.description, searchText, categoryId, toFils(b.price), toFils(b.compare_at),
-        b.stock, b.cover_style, b.cover_image, +b.featured, +b.bestseller, +b.published, now, id,
-      );
+      await tx.book.update({ where: { id }, data: bookData });
       if (b.stock !== existing.stock) {
-        db.prepare('INSERT INTO inventory_movements (book_id, delta, reason, reference, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(id, b.stock - existing.stock, 'ADMIN_ADJUST', 'تعديل من لوحة الإدارة', 'المدير', now);
+        await tx.inventoryMovement.create({
+          data: {
+            bookId: id,
+            delta: b.stock - existing.stock,
+            reason: 'ADMIN_ADJUST',
+            reference: 'تعديل من لوحة الإدارة',
+            actor: 'المدير',
+          },
+        });
       }
     } else {
+      let slug = slugBase;
       let counter = 2;
-      while (db.prepare('SELECT 1 FROM books WHERE slug = ?').get(slug)) slug = `${slugBase}-${counter++}`;
-      const res = db.prepare(`INSERT INTO books
-        (slug, title, author, translator, publisher, isbn, pages, language, publication_date,
-         short_description, description, search_text, category_id, price_fils, compare_at_fils, stock,
-         cover_style, cover_image, featured, bestseller, published, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-        slug, b.title, b.author, b.translator, b.publisher, b.isbn, b.pages, b.language, b.publication_date,
-        b.short_description, b.description, searchText, categoryId, toFils(b.price), toFils(b.compare_at),
-        b.stock, b.cover_style, b.cover_image, +b.featured, +b.bestseller, +b.published, now, now,
-      );
-      const bookId = Number(res.lastInsertRowid);
-      db.prepare('INSERT INTO inventory_movements (book_id, delta, reason, reference, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(bookId, b.stock, 'INITIAL', 'إضافة كتاب جديد', 'المدير', now);
+      while (await tx.book.findUnique({ where: { slug }, select: { id: true } })) {
+        slug = `${slugBase}-${counter++}`;
+      }
+      const book = await tx.book.create({ data: { ...bookData, slug } });
+      await tx.inventoryMovement.create({
+        data: { bookId: book.id, delta: b.stock, reason: 'INITIAL', reference: 'إضافة كتاب جديد', actor: 'المدير' },
+      });
     }
-    return { success: id ? 'تم تحديث بيانات الكتاب.' : 'تمت إضافة الكتاب بنجاح.' };
+    return { success: id ? 'تم تحديث بيانات الكتاب.' : 'تمت إضافة الكتاب بنجاح.' } as AdminState;
   });
   revalidatePath('/books');
   revalidatePath('/');
@@ -118,7 +135,7 @@ export async function saveBookAction(_prev: AdminState, formData: FormData): Pro
 
 export async function archiveBookAction(id: number) {
   await adminOnly();
-  execute('UPDATE books SET archived = 1, updated_at = ? WHERE id = ?', new Date().toISOString().replace('T', ' ').slice(0, 19), id);
+  await prisma.book.update({ where: { id }, data: { archived: true } });
   revalidatePath('/books');
   revalidatePath('/admin/books');
 }
@@ -129,15 +146,21 @@ export async function adjustStockAction(_prev: AdminState, formData: FormData): 
   const delta = Number(formData.get('delta'));
   const reason = String(formData.get('reason') ?? 'تعديل يدوي').trim().slice(0, 120);
   if (!Number.isInteger(id) || !Number.isInteger(delta) || delta === 0) return { error: 'يرجى إدخال قيمة صحيحة للتعديل.' };
-  const book = queryOne<Book>('SELECT * FROM books WHERE id = ?', id);
+  const book = await prisma.book.findUnique({ where: { id }, select: { id: true, stock: true } });
   if (!book) return { error: 'الكتاب غير موجود.' };
   if (book.stock + delta < 0) return { error: 'لا يمكن أن يصبح المخزون سالباً.' };
-  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
-  withTransaction((db) => {
-    db.prepare('UPDATE books SET stock = stock + ?, updated_at = ? WHERE id = ? AND stock + ? >= 0').run(delta, now, id, delta);
-    db.prepare('INSERT INTO inventory_movements (book_id, delta, reason, reference, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id, delta, 'MANUAL', reason, 'المدير', now);
+  const updated = await prisma.$transaction(async (tx) => {
+    const res = await tx.book.updateMany({
+      where: { id, stock: { gte: -delta } },
+      data: { stock: { increment: delta } },
+    });
+    if (res.count !== 1) return false;
+    await tx.inventoryMovement.create({
+      data: { bookId: id, delta, reason, actor: 'المدير' },
+    });
+    return true;
   });
+  if (!updated) return { error: 'لا يمكن أن يصبح المخزون سالباً.' };
   revalidatePath('/admin/inventory');
   revalidatePath('/admin/books');
   revalidatePath('/books');
@@ -166,15 +189,14 @@ export async function saveCategoryAction(_prev: AdminState, formData: FormData):
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const c = parsed.data;
+  const data = { name: c.name, description: c.description, color: c.color, icon: c.icon, sortOrder: c.sort_order };
   if (id) {
-    execute('UPDATE categories SET name=?, description=?, color=?, icon=?, sort_order=? WHERE id=?',
-      c.name, c.description, c.color, c.icon, c.sort_order, id);
+    await prisma.category.update({ where: { id }, data });
   } else {
     let slug = slugify(c.name);
     let n = 2;
-    while (queryOne('SELECT 1 FROM categories WHERE slug = ?', slug)) slug = `${slugify(c.name)}-${n++}`;
-    execute('INSERT INTO categories (slug, name, description, color, icon, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
-      slug, c.name, c.description, c.color, c.icon, c.sort_order);
+    while (await prisma.category.findUnique({ where: { slug }, select: { id: true } })) slug = `${slugify(c.name)}-${n++}`;
+    await prisma.category.create({ data: { ...data, slug } });
   }
   revalidatePath('/books');
   revalidatePath('/');
@@ -184,7 +206,7 @@ export async function saveCategoryAction(_prev: AdminState, formData: FormData):
 
 export async function deleteCategoryAction(id: number) {
   await adminOnly();
-  execute('DELETE FROM categories WHERE id = ?', id);
+  await prisma.category.delete({ where: { id } });
   revalidatePath('/books');
   revalidatePath('/admin/categories');
 }
@@ -197,29 +219,43 @@ export async function updateOrderStatusAction(_prev: AdminState, formData: FormD
   const status = String(formData.get('status') ?? '');
   const allowed = ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
   if (!allowed.includes(status)) return { error: 'حالة الطلب غير صالحة.' };
-  const order = queryOne<Order>('SELECT * FROM orders WHERE id = ?', id);
+  const order = await prisma.order.findUnique({
+    where: { id },
+    select: { id: true, status: true, paymentMethod: true, orderNumber: true },
+  });
   if (!order) return { error: 'الطلب غير موجود.' };
-  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
-  withTransaction((db) => {
-    db.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?').run(status, now, id);
-    if (status === 'CONFIRMED' && order.payment_method === 'BANK') {
-      db.prepare("UPDATE orders SET payment_status = 'PAID' WHERE id = ?").run(id);
-    }
+  await prisma.$transaction(async (tx) => {
+    const data: { status: OrderStatus; paymentStatus?: PaymentStatus } = { status: status as OrderStatus };
+    if (status === 'CONFIRMED' && order.paymentMethod === 'BANK') data.paymentStatus = 'PAID';
+    await tx.order.update({ where: { id }, data });
     // Restock when an active order is cancelled for the first time.
     if (status === 'CANCELLED' && order.status !== 'CANCELLED') {
-      const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(id) as OrderItem[];
+      const items = await tx.orderItem.findMany({
+        where: { orderId: id },
+        select: { bookId: true, quantity: true },
+      });
       for (const item of items) {
-        if (!item.book_id) continue;
-        db.prepare('UPDATE books SET stock = stock + ?, updated_at = ? WHERE id = ?').run(item.quantity, now, item.book_id);
-        db.prepare('INSERT INTO inventory_movements (book_id, delta, reason, reference, actor, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(item.book_id, item.quantity, 'CANCEL_RESTORE', order.order_number, 'فريق الطلبات', now);
+        if (!item.bookId) continue;
+        await tx.book.update({
+          where: { id: item.bookId },
+          data: { stock: { increment: item.quantity } },
+        });
+        await tx.inventoryMovement.create({
+          data: {
+            bookId: item.bookId,
+            delta: item.quantity,
+            reason: 'CANCEL_RESTORE',
+            reference: order.orderNumber,
+            actor: 'فريق الطلبات',
+          },
+        });
       }
     }
   });
   revalidatePath('/admin/orders');
   revalidatePath('/admin');
-  revalidatePath(`/orders/${order.order_number}`);
+  revalidatePath(`/orders/${order.orderNumber}`);
   return { success: 'تم تحديث حالة الطلب.' };
 }
 
@@ -227,8 +263,7 @@ export async function updateOrderNotesAction(_prev: AdminState, formData: FormDa
   await anyStaff();
   const id = Number(formData.get('order_id'));
   const notes = String(formData.get('internal_notes') ?? '').trim().slice(0, 2000);
-  execute('UPDATE orders SET internal_notes = ?, updated_at = ? WHERE id = ?',
-    notes, new Date().toISOString().replace('T', ' ').slice(0, 19), id);
+  await prisma.order.update({ where: { id }, data: { internalNotes: notes } });
   revalidatePath('/admin/orders');
   return { success: 'تم حفظ الملاحظات الداخلية.' };
 }
@@ -238,8 +273,10 @@ export async function updatePaymentStatusAction(_prev: AdminState, formData: For
   const id = Number(formData.get('order_id'));
   const paymentStatus = String(formData.get('payment_status') ?? '');
   if (!['UNPAID', 'PAID', 'REFUNDED'].includes(paymentStatus)) return { error: 'حالة الدفع غير صالحة.' };
-  execute('UPDATE orders SET payment_status = ?, updated_at = ? WHERE id = ?',
-    paymentStatus, new Date().toISOString().replace('T', ' ').slice(0, 19), id);
+  await prisma.order.update({
+    where: { id },
+    data: { paymentStatus: paymentStatus as PaymentStatus },
+  });
   revalidatePath('/admin/orders');
   return { success: 'تم تحديث حالة الدفع.' };
 }
@@ -248,10 +285,13 @@ export async function updatePaymentStatusAction(_prev: AdminState, formData: For
 
 export async function toggleCustomerActiveAction(id: number) {
   await adminOnly();
-  const row = queryOne<{ active: number }>('SELECT active FROM users WHERE id = ? AND role = ?', id, 'CUSTOMER');
+  const row = await prisma.user.findFirst({
+    where: { id, role: 'CUSTOMER' },
+    select: { active: true },
+  });
   if (!row) return;
-  execute('UPDATE users SET active = ? WHERE id = ?', row.active ? 0 : 1, id);
-  if (row.active) execute('DELETE FROM sessions WHERE user_id = ?', id);
+  await prisma.user.update({ where: { id }, data: { active: !row.active } });
+  if (row.active) await prisma.session.deleteMany({ where: { userId: id } });
   revalidatePath('/admin/customers');
 }
 
@@ -290,29 +330,37 @@ export async function saveArticleAction(_prev: AdminState, formData: FormData): 
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const a = parsed.data;
   const related = formData.getAll('related_book_ids').map(String).filter(Boolean);
-  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const now = new Date();
   const publishedAt = a.status === 'PUBLISHED' ? now : null;
-  const scheduledAt = a.status === 'SCHEDULED' && a.scheduled_at ? a.scheduled_at.replace('T', ' ') : null;
+  const scheduledAt = a.status === 'SCHEDULED' && a.scheduled_at ? new Date(a.scheduled_at) : null;
   if (a.status === 'SCHEDULED' && !scheduledAt) return { error: 'يرجى تحديد تاريخ النشر المجدول.' };
 
+  const baseData = {
+    title: a.title,
+    excerpt: a.excerpt,
+    content: a.content,
+    category: a.category,
+    author: a.author,
+    coverStyle: a.cover_style,
+    coverImage: a.cover_image,
+    seoTitle: a.seo_title || a.title,
+    seoDescription: a.seo_description || a.excerpt,
+    status: a.status,
+    scheduledAt,
+    relatedBookIds: JSON.stringify(related),
+  };
+
   if (id) {
-    execute(`UPDATE articles SET title=?, excerpt=?, content=?, category=?, author=?, cover_style=?,
-      cover_image=?, seo_title=?, seo_description=?, status=?, published_at=COALESCE(?, published_at),
-      scheduled_at=?, related_book_ids=?, updated_at=? WHERE id=?`,
-      a.title, a.excerpt, a.content, a.category, a.author, a.cover_style, a.cover_image,
-      a.seo_title || a.title, a.seo_description || a.excerpt, a.status, publishedAt,
-      scheduledAt, JSON.stringify(related), now, id);
+    await prisma.article.update({
+      where: { id },
+      // Keep the original published_at unless (re-)publishing now.
+      data: { ...baseData, publishedAt: publishedAt ?? undefined },
+    });
   } else {
     let slug = slugify(a.title);
     let n = 2;
-    while (queryOne('SELECT 1 FROM articles WHERE slug = ?', slug)) slug = `${slugify(a.title)}-${n++}`;
-    execute(`INSERT INTO articles
-      (slug, title, excerpt, content, cover_style, cover_image, category, author, seo_title,
-       seo_description, status, published_at, scheduled_at, related_book_ids, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      slug, a.title, a.excerpt, a.content, a.cover_style, a.cover_image, a.category, a.author,
-      a.seo_title || a.title, a.seo_description || a.excerpt, a.status, publishedAt,
-      scheduledAt, JSON.stringify(related), now, now);
+    while (await prisma.article.findUnique({ where: { slug }, select: { id: true } })) slug = `${slugify(a.title)}-${n++}`;
+    await prisma.article.create({ data: { ...baseData, slug, publishedAt } });
   }
   revalidatePath('/articles');
   revalidatePath('/');
@@ -322,7 +370,7 @@ export async function saveArticleAction(_prev: AdminState, formData: FormData): 
 
 export async function deleteArticleAction(id: number) {
   await adminOnly();
-  execute('DELETE FROM articles WHERE id = ?', id);
+  await prisma.article.delete({ where: { id } });
   revalidatePath('/articles');
   revalidatePath('/admin/articles');
 }
@@ -358,7 +406,7 @@ export async function saveSettingsAction(_prev: AdminState, formData: FormData):
     seo_description: String(formData.get('seo_description') ?? '').trim(),
   };
   if (!patch.store_name) return { error: 'اسم المكتبة مطلوب.' };
-  saveSettings(patch);
+  await saveSettings(patch);
   revalidatePath('/', 'layout');
   revalidatePath('/admin/settings');
   return { success: 'تم حفظ إعدادات المكتبة.' };

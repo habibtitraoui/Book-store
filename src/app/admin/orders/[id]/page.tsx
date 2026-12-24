@@ -1,17 +1,16 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth';
-import { queryAll, queryOne } from '@/lib/db';
+import { getOrderForAdmin } from '@/lib/queries';
 import { formatDate, formatJOD, formatNumber, ORDER_STATUS } from '@/lib/format';
-import type { Order, OrderItem } from '@/lib/types';
 import { OrderNotesForm, OrderStatusForm, PaymentStatusForm } from '@/components/admin/OrderControls';
 
 export default async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> }) {
   await requireRole('ADMIN', 'STAFF');
   const { id } = await params;
-  const order = queryOne<Order>('SELECT * FROM orders WHERE id = ?', Number(id));
-  if (!order) notFound();
-  const items = queryAll<OrderItem>('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', order.id);
+  const data = await getOrderForAdmin(Number(id));
+  if (!data) notFound();
+  const { order, items } = data;
 
   return (
     <div className="space-y-6">

@@ -1,8 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
-import { hashPassword } from './crypto';
-import { normalizeArabic } from './format';
-
-type SeedBook = {
+export type SeedBook = {
   slug: string;
   title: string;
   author: string;
@@ -23,7 +19,7 @@ type SeedBook = {
   description: string;
 };
 
-const CATEGORIES = [
+export const CATEGORIES = [
   { slug: 'arabic-novels', name: 'الرواية العربية', description: 'أصوات السرد العربي المعاصر والكلاسيكي، من الواقعية إلى الخيال.', color: '#173C33', icon: 'book' },
   { slug: 'world-literature', name: 'الأدب العالمي', description: 'روائع الأدب العالمي بترجمات عربية مختارة بعناية.', color: '#1E334D', icon: 'globe' },
   { slug: 'philosophy', name: 'الفلسفة والفكر', description: 'كتب تُفتح معها أبواب التأمل والسؤال والتفكير العميق.', color: '#4B2B42', icon: 'sparkles' },
@@ -34,7 +30,7 @@ const CATEGORIES = [
   { slug: 'poetry', name: 'الشعر والنصوص', description: 'دواوين ونصوص أدبية تُقرأ مرتين.', color: '#6A4B37', icon: 'feather' },
 ];
 
-const BOOKS: SeedBook[] = [
+export const BOOKS: SeedBook[] = [
   {
     slug: 'zill-al-arz', title: 'ظلّ الأرز', author: 'سلمى خضرا', publisher: 'دار الأفق للنشر', isbn: '978-9957-452-01-3', pages: 312,
     category: 'arabic-novels', price: 11.5, compareAt: 14, stock: 24, coverStyle: 'emerald', featured: true, bestseller: true, popularity: 98, daysAgo: 12,
@@ -145,7 +141,7 @@ const BOOKS: SeedBook[] = [
   },
 ];
 
-const ARTICLES = [
+export const ARTICLES = [
   {
     slug: 'kayfa-takhtar-kitaban-yastaheeq-al-waqt',
     title: 'كيف تختار كتاباً يستحق وقتك؟',
@@ -201,141 +197,3 @@ const ARTICLES = [
   },
 ];
 
-function isoDaysAgo(days: number, hour = 10): string {
-  const d = new Date(Date.now() - days * 86400_000);
-  d.setUTCHours(hour, 0, 0, 0);
-  return d.toISOString().replace('T', ' ').slice(0, 19);
-}
-
-export function seedDatabase(db: DatabaseSync) {
-  const existing = db.prepare('SELECT COUNT(*) AS c FROM settings').get() as { c: number };
-  if (existing.c > 0) return;
-
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    seedAll(db);
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-}
-
-function seedAll(db: DatabaseSync) {
-  const insertSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)');
-  const settings: Record<string, unknown> = {
-    store_name: 'مكتبة الأفق',
-    store_tagline: 'حيث يلتقي الكتاب بالمعرفة',
-    store_description: 'مكتبةٌ أردنية تهتمّ بالكتاب الجيد، والمعرفة الرصينة، وتجربة قراءةٍ تليق بقارئ اليوم.',
-    announcement: 'شحن مجاني للطلبات فوق ٣٥ د.أ داخل الأردن  •  الدفع عند الاستلام متاح',
-    phone: '+962 6 461 2299',
-    whatsapp: '962791234567',
-    email: 'hello@alofoq-books.jo',
-    address: 'شارع الملك فيصل، وسط مدينة عمّان، المملكة الأردنية الهاشمية',
-    hours: 'السبت – الخميس: ٩:٠٠ صباحاً – ٩:٠٠ مساءً',
-    social_instagram: 'https://instagram.com',
-    social_facebook: 'https://facebook.com',
-    social_x: 'https://x.com',
-    hero_title: 'اكتشف كتاباً يفتح لك العالم',
-    hero_subtitle: 'مجموعةٌ مختارة من الروايات والعلوم والفكر، مع محتوى أدبي يُرافقك في رحلتك مع القراءة، وتوصيلٌ إلى جميع محافظات الأردن.',
-    hero_cta: 'تصفّح الكتب',
-    shipping_fee_fils: 2500,
-    free_shipping_threshold_fils: 35000,
-    payment_cod: true,
-    payment_bank: true,
-    payment_gateway: false,
-    bank_name: 'البنك الأهلي الأردني',
-    bank_iban: 'JO00 ABBA 0000 0000 0000 0000 0000',
-    seo_title: 'مكتبة الأفق | مكتبة أردنية للكتب والثقافة',
-    seo_description: 'تصفّح واشترِ الكتب العربية والعالمية أونلاين في الأردن. روايات، فلسفة، تاريخ، كتب أطفال، ومقالات أدبية مع توصيل والدفع عند الاستلام.',
-  };
-  for (const [k, v] of Object.entries(settings)) {
-    insertSetting.run(k, JSON.stringify(v));
-  }
-
-  const insertUser = db.prepare('INSERT INTO users (name, email, phone, password_hash, role, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)');
-  insertUser.run('مدير المكتبة', 'admin@alofoq-books.jo', '0791234567', hashPassword('Admin@1234'), 'ADMIN', isoDaysAgo(200));
-  insertUser.run('موظف الطلبات', 'staff@alofoq-books.jo', '0791234568', hashPassword('Staff@1234'), 'STAFF', isoDaysAgo(120));
-  insertUser.run('سارة العتيبي', 'customer@alofoq-books.jo', '0798765432', hashPassword('Customer@1234'), 'CUSTOMER', isoDaysAgo(60));
-
-  const insertCategory = db.prepare('INSERT INTO categories (slug, name, description, color, icon, sort_order) VALUES (?, ?, ?, ?, ?, ?)');
-  for (let i = 0; i < CATEGORIES.length; i++) {
-    const c = CATEGORIES[i];
-    insertCategory.run(c.slug, c.name, c.description, c.color, c.icon, i);
-  }
-
-  const catIds = new Map<string, number>();
-  for (const row of db.prepare('SELECT id, slug FROM categories').all() as { id: number; slug: string }[]) {
-    catIds.set(row.slug, row.id);
-  }
-
-  const insertBook = db.prepare(`INSERT INTO books
-    (slug, title, author, translator, publisher, isbn, pages, language, publication_date,
-     short_description, description, search_text, category_id, price_fils, compare_at_fils, stock, cover_style,
-     featured, bestseller, published, archived, popularity, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'العربية', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`);
-
-  for (const b of BOOKS) {
-    const created = isoDaysAgo(b.daysAgo);
-    insertBook.run(
-      b.slug, b.title, b.author, b.translator ?? '', b.publisher, b.isbn, b.pages,
-      `${2024 - (b.daysAgo % 4)}`, b.short, b.description,
-      normalizeArabic(`${b.title} ${b.author} ${b.translator ?? ''} ${b.publisher} ${b.category}`),
-      catIds.get(b.category) ?? null,
-      Math.round(b.price * 1000), Math.round((b.compareAt ?? 0) * 1000), b.stock, b.coverStyle,
-      b.featured ? 1 : 0, b.bestseller ? 1 : 0, b.popularity, created, created,
-    );
-  }
-
-  const insertArticle = db.prepare(`INSERT INTO articles
-    (slug, title, excerpt, content, cover_style, category, author, seo_title, seo_description,
-     status, published_at, related_book_ids, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-  for (const a of ARTICLES) {
-    const created = isoDaysAgo(a.daysAgo);
-    insertArticle.run(
-      a.slug, a.title, a.excerpt, a.content.join('\n\n'), a.coverStyle, a.category, a.author,
-      a.title, a.excerpt, a.status, a.status === 'PUBLISHED' ? created : null,
-      JSON.stringify(['zill-al-arz', 'rasail-ila-shaira-shabba', 'fann-al-hudu']), created, created,
-    );
-  }
-
-  const insertCoupon = db.prepare('INSERT INTO coupons (code, discount_type, value, min_order_fils, active) VALUES (?, ?, ?, ?, 1)');
-  insertCoupon.run('AFOQ10', 'PERCENT', 10, 20000);
-  insertCoupon.run('READER5', 'FIXED', 5000, 30000);
-
-  // Sample historical orders so dashboard statistics & sales chart are meaningful on first launch.
-  const insertOrder = db.prepare(`INSERT INTO orders
-    (order_number, user_id, customer_name, customer_phone, customer_email, city, area, address,
-     payment_method, payment_status, status, subtotal_fils, discount_fils, coupon_code, shipping_fils,
-     total_fils, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'COD', ?, ?, ?, ?, '', ?, ?, ?, ?)`);
-  const insertItem = db.prepare(`INSERT INTO order_items
-    (order_id, book_id, title_snapshot, author_snapshot, cover_snapshot, unit_price_fils, quantity, line_total_fils)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-
-  const samples = [
-    { n: 'AF-2026-1001', uid: 3, name: 'سارة العتيبي', phone: '0798765432', email: 'customer@alofoq-books.jo', city: 'عمّان', area: 'عبدون', addr: 'شارع عبدون، بناية ١٤', status: 'DELIVERED', pay: 'PAID', days: 18, items: [[1, 2], [4, 1]] },
-    { n: 'AF-2026-1002', uid: null, name: 'محمد الدوسري', phone: '0788112233', email: '', city: 'الزرقاء', area: 'الرصيفة', addr: 'شارع الاستقلال', status: 'SHIPPED', pay: 'UNPAID', days: 6, items: [[2, 1], [5, 2]] },
-    { n: 'AF-2026-1003', uid: null, name: 'ليلى المصري', phone: '0777009988', email: '', city: 'إربد', area: 'الجامعة', addr: 'شارع الجامعة، مقابل البوابة', status: 'PENDING', pay: 'UNPAID', days: 1, items: [[3, 1], [10, 1]] },
-  ];
-  for (const s of samples) {
-    let subtotal = 0;
-    const lines: { bookId: number; title: string; author: string; cover: string; price: number; qty: number }[] = [];
-    for (const [idx, qty] of s.items) {
-      const book = db.prepare('SELECT id, title, author, cover_style, price_fils FROM books WHERE id = ?').get(idx) as
-        | { id: number; title: string; author: string; cover_style: string; price_fils: number }
-        | undefined;
-      if (!book) continue;
-      subtotal += book.price_fils * qty;
-      lines.push({ bookId: book.id, title: book.title, author: book.author, cover: book.cover_style, price: book.price_fils, qty });
-    }
-    const shipping = subtotal >= 35000 ? 0 : 2500;
-    const created = isoDaysAgo(s.days, 14);
-    const res = insertOrder.run(s.n, s.uid, s.name, s.phone, s.email, s.city, s.area, s.addr,
-      s.pay, s.status, subtotal, 0, shipping, subtotal + shipping, created, created);
-    const orderId = Number(res.lastInsertRowid);
-    for (const l of lines) {
-      insertItem.run(orderId, l.bookId, l.title, l.author, l.cover, l.price, l.qty, l.price * l.qty);
-    }
-  }
-}

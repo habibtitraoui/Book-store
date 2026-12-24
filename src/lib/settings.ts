@@ -1,4 +1,4 @@
-import { execute, queryAll } from './db';
+import { prisma } from './prisma';
 
 export type SiteSettings = {
   store_name: string;
@@ -54,8 +54,8 @@ const DEFAULTS: SiteSettings = {
   seo_description: '',
 };
 
-export function getSettings(): SiteSettings {
-  const rows = queryAll<{ key: string; value: string }>('SELECT key, value FROM settings');
+export async function getSettings(): Promise<SiteSettings> {
+  const rows = await prisma.siteSetting.findMany();
   const out: Record<string, unknown> = { ...DEFAULTS };
   for (const r of rows) {
     try {
@@ -67,12 +67,15 @@ export function getSettings(): SiteSettings {
   return out as unknown as SiteSettings;
 }
 
-export function saveSettings(patch: Partial<SiteSettings>) {
-  for (const [key, value] of Object.entries(patch)) {
-    execute(
-      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
-      key,
-      JSON.stringify(value),
-    );
-  }
+export async function saveSettings(patch: Partial<SiteSettings>) {
+  await prisma.$transaction(
+    Object.entries(patch).map(([key, value]) => {
+      const v = JSON.stringify(value);
+      return prisma.siteSetting.upsert({
+        where: { key },
+        update: { value: v },
+        create: { key, value: v },
+      });
+    }),
+  );
 }

@@ -4,18 +4,16 @@ import { redirect } from 'next/navigation';
 import { LayoutDashboard, Package } from 'lucide-react';
 import { AddressesSection, LogoutButton, ProfileForm } from '@/components/AccountForms';
 import { getCurrentUser } from '@/lib/auth';
-import { queryAll } from '@/lib/db';
+import { getOrdersByUser, getUserAddresses } from '@/lib/queries';
 import { formatDate, formatJOD, ORDER_STATUS } from '@/lib/format';
-import type { Order } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'حسابي', robots: { index: false, follow: false } };
 
 export default async function AccountPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login?next=/account');
-  const addresses = queryAll<{ id: number; label: string; full_name: string; phone: string; city: string; area: string; details: string }>(
-    'SELECT id, label, full_name, phone, city, area, details FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id DESC', user.id);
-  const orders = queryAll<Order>('SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 30', user.id);
+  const addresses = await getUserAddresses(user.id);
+  const orders = await getOrdersByUser(user.id, 30);
 
   return (
     <div className="container-site py-10">

@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   description: 'تواصل مع مكتبة الأفق عبر الهاتف أو واتساب أو البريد الإلكتروني، أو أرسل لنا رسالة.',
 };
 
-export default function ContactPage() {
-  const s = getSettings();
+export default async function ContactPage() {
+  const s = await getSettings();
   const wa = s.whatsapp ? `https://wa.me/${s.whatsapp.replace(/\D/g, '')}` : null;
   const mapUrl = s.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.address)}` : null;
 

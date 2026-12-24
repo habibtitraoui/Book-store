@@ -3,16 +3,14 @@ import {
   AlertTriangle, BookOpen, CheckCircle2, Clock, DollarSign, Package, ShoppingBag, Users,
 } from 'lucide-react';
 import { requireRole } from '@/lib/auth';
-import { queryAll } from '@/lib/db';
 import { formatDate, formatJOD, formatNumber, ORDER_STATUS } from '@/lib/format';
-import { getDashboardStats } from '@/lib/queries';
-import type { Book, Order } from '@/lib/types';
+import { getDashboardStats, getLowStockBooks, getRecentOrders } from '@/lib/queries';
 
 export default async function AdminOverview() {
   await requireRole('ADMIN', 'STAFF');
-  const stats = getDashboardStats();
-  const recentOrders = queryAll<Order>('SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 6');
-  const lowStock = queryAll<Book>('SELECT * FROM books WHERE stock <= 5 AND archived = 0 ORDER BY stock ASC LIMIT 6');
+  const stats = await getDashboardStats();
+  const recentOrders = await getRecentOrders(6);
+  const lowStock = await getLowStockBooks(6);
   const maxDay = Math.max(1, ...stats.salesByDay.map((d) => d.total));
 
   const cards = [

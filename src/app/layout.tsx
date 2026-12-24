@@ -3,7 +3,7 @@ import './globals.css';
 import { getSettings } from '@/lib/settings';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const s = getSettings();
+  const s = await getSettings();
   return {
     title: { default: s.seo_title, template: `%s | ${s.store_name}` },
     description: s.seo_description,

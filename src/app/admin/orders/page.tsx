@@ -1,27 +1,14 @@
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { requireRole } from '@/lib/auth';
-import { queryAll } from '@/lib/db';
+import { getAdminOrdersList } from '@/lib/queries';
 import { formatDate, formatJOD, ORDER_STATUS } from '@/lib/format';
-import type { Order } from '@/lib/types';
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
   await requireRole('ADMIN', 'STAFF');
   const { q = '', status = '' } = await searchParams;
-  const where: string[] = [];
-  const params: unknown[] = [];
-  if (status && ORDER_STATUS[status as keyof typeof ORDER_STATUS]) {
-    where.push('status = ?'); params.push(status);
-  }
-  if (q.trim()) {
-    where.push('(order_number LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)');
-    const like = `%${q.trim()}%`;
-    params.push(like, like, like);
-  }
-  const orders = queryAll<Order>(
-    `SELECT * FROM orders ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC LIMIT 100`,
-    ...params,
-  );
+  const validStatus = status && ORDER_STATUS[status as keyof typeof ORDER_STATUS] ? status : '';
+  const orders = await getAdminOrdersList({ q, status: validStatus });
 
   return (
     <div className="space-y-6">
