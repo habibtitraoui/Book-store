@@ -53,8 +53,6 @@ export function BookCard({ book }: { book: Book }) {
             {book.title}
           </Link>
         </h3>
-        <p className="mt-0.5 text-xs font-medium text-ink-muted">{book.author}</p>
-        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-muted/90">{book.short_description}</p>
 
         <div className="mt-auto flex flex-col gap-3 pt-4">
           <div className="flex items-end justify-between gap-2">
