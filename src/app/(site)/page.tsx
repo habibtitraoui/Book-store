@@ -134,7 +134,7 @@ export default async function HomePage() {
         {/* Featured */}
         <section>
           <SectionHeading eyebrow="اختيارات المحرّرين" title="كتب مميّزة" subtitle="عناوين وقفنا عندها طويلاً لنوصي بها قرّاءنا." href="/books?featured=1" />
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
             {featured.map((b) => <BookCard key={b.id} book={b} />)}
           </div>
         </section>
@@ -162,7 +162,7 @@ export default async function HomePage() {
         {/* New arrivals */}
         <section>
           <SectionHeading eyebrow="حديثاً على الرفّ" title="وصلتنا مؤخراً" href="/books?sort=newest" />
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
             {newArrivals.map((b) => <BookCard key={b.id} book={b} />)}
           </div>
         </section>
@@ -170,7 +170,7 @@ export default async function HomePage() {
         {/* Bestsellers */}
         <section className="rounded-3xl border border-line/80 bg-paper-warm/70 p-6 sm:p-10">
           <SectionHeading eyebrow="اختيار القرّاء" title="الأكثر مبيعاً" href="/books?sort=popular" />
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
             {bestsellers.map((b) => <BookCard key={b.id} book={b} />)}
           </div>
         </section>

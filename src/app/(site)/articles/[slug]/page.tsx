@@ -72,7 +72,7 @@ export default async function ArticlePage({ params }: Props) {
       {relatedBooks.length > 0 && (
         <section className="mt-16 border-t border-line pt-10">
           <h2 className="section-title mb-7">كتب وردت في المقال</h2>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-3">
             {relatedBooks.map((b) => <BookCard key={b.id} book={b} />)}
           </div>
         </section>

@@ -56,14 +56,17 @@ export function BookCard({ book }: { book: Book }) {
         <p className="mt-0.5 text-xs font-medium text-ink-muted">{book.author}</p>
         <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-muted/90">{book.short_description}</p>
 
-        <div className="mt-auto flex items-end justify-between gap-2 pt-4">
-          <div className="flex flex-col">
-            {book.compare_at_fils > book.price_fils && (
-              <span className="text-xs text-ink-muted line-through">{formatJOD(book.compare_at_fils)}</span>
-            )}
-            <span className="text-base font-bold text-ink">{formatJOD(book.price_fils)}</span>
+        <div className="mt-auto flex flex-col gap-3 pt-4">
+          <div className="flex items-end justify-between gap-2">
+            <div className="flex flex-col">
+              {book.compare_at_fils > book.price_fils && (
+                <span className="text-xs text-ink-muted line-through">{formatJOD(book.compare_at_fils)}</span>
+              )}
+              <span className="text-base font-bold text-ink">{formatJOD(book.price_fils)}</span>
+            </div>
+            <AddToCartButton bookId={book.id} inStock={inStock} variant="card" />
           </div>
-          <AddToCartButton bookId={book.id} inStock={inStock} variant="card" />
+          <AddToCartButton bookId={book.id} inStock={inStock} variant="buy" />
         </div>
       </div>
     </article>
