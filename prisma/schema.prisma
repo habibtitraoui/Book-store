@@ -12,8 +12,12 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  // Direct (non-pooled) connection used by `prisma migrate deploy` at build
+  // time — migrations need a session connection for Postgres advisory locks,
+  // which pooled DATABASE_URLs (e.g. Neon -pooler) cannot provide.
+  directUrl  = env("DIRECT_URL")
 }
 
 enum Role {
