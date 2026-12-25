@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0 --port 3000",
     "build": "next build",
-    "vercel-build": "prisma migrate deploy || prisma migrate deploy || prisma migrate deploy && prisma db seed && next build",
+    "vercel-build": "bash scripts/vercel-build.sh",
     "start": "next start --hostname 0.0.0.0 --port 3000",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/*.test.ts",

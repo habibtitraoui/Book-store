@@ -109,8 +109,10 @@ two environment variables in the project:
   acquire a postgres advisory lock"). On Neon, `DIRECT_URL` is the same string as `DATABASE_URL`
   with `-pooler` removed from the host name.
 
-Vercel builds run the `vercel-build` script (`prisma migrate deploy && prisma db seed && next
-build`, with retries on the migrate step), so the schema is migrated automatically on every deploy
+Vercel builds run the `vercel-build` script (`scripts/vercel-build.sh`: migrate → seed →
+`next build`, with retries on the migrate step), so the schema is migrated automatically on every
+deploy. If `DIRECT_URL` is not set, the script derives it from `DATABASE_URL` (Neon `-pooler`
+hosts are rewritten to their direct host; other pooled URLs get `?pgbouncer=true`)
 and the demo catalog is seeded once (the seed no-ops afterwards). Remove `prisma db seed` from
 `vercel-build` once real data replaces the demo catalog. `postinstall` runs `prisma generate`
 automatically.
