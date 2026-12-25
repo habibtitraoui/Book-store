@@ -144,7 +144,7 @@ export default async function BooksPage({ searchParams }: Params) {
             </div>
           ) : (
             <>
-              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-4 grid-cols-2 xl:grid-cols-3">
                 {result.items.map((b) => <BookCard key={b.id} book={b} />)}
               </div>
               {result.pages > 1 && (

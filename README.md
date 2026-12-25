@@ -101,13 +101,23 @@ npm run db:studio           # optional: browse the database in Prisma Studio
 ```
 
 **Production (e.g. Vercel)** — create any hosted PostgreSQL (Neon, Railway, self-hosted, …) and set
-`DATABASE_URL` in the project environment variables (use the **direct**, non-pooled connection
-string). Vercel builds run the `vercel-build` script (`prisma migrate deploy && prisma db seed &&
-next build`), so the schema is migrated automatically on every deploy and the demo catalog is
-seeded once (the seed no-ops afterwards). Remove `prisma db seed` from `vercel-build` once real
-data replaces the demo catalog. `postinstall` runs `prisma generate` automatically.
+two environment variables in the project:
+- `DATABASE_URL` — the runtime connection string (may be pooled, e.g. Neon's `-pooler` host).
+- `DIRECT_URL` — the **direct**, non-pooled connection string. `prisma migrate deploy` uses it
+  (via `directUrl` in the schema) because migrations need a session-level connection to take the
+  Postgres advisory lock; against a pooled URL the build fails with P1002 ("Timed out trying to
+  acquire a postgres advisory lock"). On Neon, `DIRECT_URL` is the same string as `DATABASE_URL`
+  with `-pooler` removed from the host name.
+
+Vercel builds run the `vercel-build` script (`scripts/vercel-build.sh`: migrate → seed →
+`next build`, with retries on the migrate step), so the schema is migrated automatically on every
+deploy. If `DIRECT_URL` is not set, the script derives it from `DATABASE_URL` (Neon `-pooler`
+hosts are rewritten to their direct host; other pooled URLs get `?pgbouncer=true`)
+and the demo catalog is seeded once (the seed no-ops afterwards). Remove `prisma db seed` from
+`vercel-build` once real data replaces the demo catalog. `postinstall` runs `prisma generate`
+automatically.
 Note: when `DATABASE_URL` uses a connection pooler (PgBouncer-style), append
-`?pgbouncer=true&connection_limit=1` for migrations/seed against that URL.
+`?pgbouncer=true&connection_limit=1` to it for the runtime client.
 
 **Schema changes** — edit `prisma/schema.prisma`, run `npm run db:migrate` (creates a migration),
 and commit the generated SQL under `prisma/migrations/`.

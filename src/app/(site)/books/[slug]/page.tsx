@@ -138,7 +138,7 @@ export default async function BookDetailsPage({ params }: Props) {
       {related.length > 0 && (
         <section className="mt-20 border-t border-line pt-12">
           <h2 className="section-title mb-7">قد يعجبك أيضاً</h2>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
             {related.map((b) => <BookCard key={b.id} book={b} />)}
           </div>
         </section>
